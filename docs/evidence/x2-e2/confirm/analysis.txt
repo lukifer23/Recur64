@@ -1,0 +1,30 @@
+chance top-1 (mean correct/legal): 0.0590
+  progressive  T1: top1 0.5692  mass 0.3774  ce 1.9334
+  progressive  T2: top1 0.7269  mass 0.5010  ce 1.4793
+  progressive  T3: top1 0.7096  mass 0.5103  ce 1.4855
+  progressive  T4: top1 0.7096  mass 0.5102  ce 1.4855
+  all-info     T1: top1 0.7231  mass 0.5438  ce 1.4376
+  root-only    T1: top1 0.6096  mass 0.4069  ce 1.8275
+Q1  does progressive information help? (same weights, T3/T4 vs T1)
+  progressive T3 - T1                  top1  diff +0.1404  95% CI [+0.0942, +0.1885]  per-seed ["+0.1808", "+0.1000"]  => SIGNAL
+  progressive T3 - T1                  mass  diff +0.1329  95% CI [+0.1182, +0.1471]  per-seed ["+0.1207", "+0.1451"]  => SIGNAL
+  progressive T4 - T1                  top1  diff +0.1404  95% CI [+0.0942, +0.1885]  per-seed ["+0.1808", "+0.1000"]  => SIGNAL
+  progressive T4 - T1                  mass  diff +0.1328  95% CI [+0.1182, +0.1470]  per-seed ["+0.1208", "+0.1449"]  => SIGNAL
+Q3  does the extra integration step help after all information? (T4 vs T3)
+  progressive T4 - T3                  top1  diff +0.0000  95% CI [+0.0000, +0.0000]  per-seed ["+0.0000", "+0.0000"]  => no signal
+Q2  does iterative integration add value beyond availability? (progressive T4 vs all-info T1)
+  progressive T4 - all-info T1         top1  diff -0.0135  95% CI [-0.0462, +0.0192]  per-seed ["-0.0269", "+0.0000"]  => no signal
+  progressive T4 - all-info T1         mass  diff -0.0336  95% CI [-0.0458, -0.0207]  per-seed ["-0.1153", "+0.0481"]  => no signal
+  all-info T1 - progressive T4         top1  diff +0.0135  95% CI [-0.0192, +0.0462]  per-seed ["+0.0269", "+0.0000"]  => no signal
+Root-only control (progressive vs root-only at T1)
+  progressive T1 - root-only T1        top1  diff -0.0404  95% CI [-0.0808, -0.0019]  per-seed ["-0.1154", "+0.0346"]  => no signal
+  progressive T3 - root-only T1        top1  diff +0.1000  95% CI [+0.0538, +0.1481]  per-seed ["+0.0654", "+0.1346"]  => SIGNAL
+  progressive T4 - root-only T1        top1  diff +0.1000  95% CI [+0.0538, +0.1481]  per-seed ["+0.0654", "+0.1346"]  => SIGNAL
+  family kqk   progressive T4-T1 top1 +0.2212 [+0.0673, +0.3750]
+  family kqqk  progressive T4-T1 top1 +0.0865 [-0.0096, +0.1827]
+  family kqrk  progressive T4-T1 top1 +0.1154 [+0.0385, +0.2019]
+  family krk   progressive T4-T1 top1 +0.2500 [+0.1538, +0.3558]
+  family krrk  progressive T4-T1 top1 +0.0288 [-0.0288, +0.0865]
+planner stable across T1..T4: true
+Q1 tool-use signal: true   Q2 iterative signal: Some(false)   progressive beats root-only: true
+OUTCOME: PARTIAL GO - TOOL

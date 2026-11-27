@@ -207,8 +207,8 @@ the leaked task.
   `cpu` feature on. `fusion` and `autotune` stay off. D55 measured those on the
   main model, not on Chimera V2. The X2-E1 binary is not reused.
 * The loss is unchanged. The host reads the loss scalar after backward has been
-  queued, and refuses a non-finite sum before the optimizer step. Any speed
-  change from that reorder is NOT MEASURED until these logs exist.
+  queued, and refuses a non-finite sum before the optimizer step. The measured
+  step time is in the six-trainings section below. It is slower than X2-E1.
 * Outputs go to `runs/x2/e2/`. `runs/x2/lr` and `runs/x2/main` are left as the
   X2-E1 record.
 * Launch scripts: `scripts/x2-e2-lr-screen.sh`, `scripts/x2-e2-train.sh`,
@@ -226,7 +226,8 @@ count to chase a score. 300 updates is the same compute as X2-E1.
 ### Learning-rate screen (MEASURED, tune only)
 
 Progressive, seed 1, 300 updates, binary `e06168d`. Confirm was not read.
-Logs: `runs/x2/e2/lr/prog-lr3e-5.log`, `prog-lr1e-4.log`, `prog-lr3e-4.log`.
+Logs: `docs/evidence/x2-e2/lr/` (copies of `runs/x2/e2/lr/prog-lr3e-5.log`,
+`prog-lr1e-4.log`, `prog-lr3e-4.log`).
 Each `experiment.json` records `expose_next_mate_counts: false`.
 
 | lr | tune T4 top-1 | tune T4 CE | wall | peak VRAM |
@@ -248,4 +249,68 @@ The learning rate does not change.
 
 ### Status
 Learning rate selected: 3e-4. The six trainings and the confirm evaluation are
-not in this section yet. No confirmation number here is a result.
+MEASURED below.
+
+### Six trainings (MEASURED)
+
+Binary `7e32d9a`, learning rate 3e-4, 300 updates, seeds 1 and 2. Every run
+finished with a finite loss. `expose_next_mate_counts` is false in each
+`experiment.json`. Logs: `docs/evidence/x2-e2/train/`.
+
+| run | wall | peak VRAM |
+|---|---|---|
+| root-only s1 / s2 | 199s / 198s | 1155 MiB |
+| all-info s1 / s2 | 391s / 388s | 1507 MiB |
+| progressive s1 / s2 | 345s / 345s | 1667 MiB |
+
+Final tune top-1, not used for the decision: root 0.5615 / 0.5115; all-info
+0.7077 / 0.6423; progressive T4 0.6615 / 0.6731. Tune chance top-1 is 0.0542.
+
+The detached-loss binary did not recover the X2-E1 step time. A 40-update
+check (`runs/x2/e2/timing`, not a result) stayed near 1.10s per progressive
+update, against about 0.74s in the X2-E1 log. The six progressive runs above
+are 345s for 300 updates.
+
+### Confirm (MEASURED)
+
+Live `x2 eval` on `runs/x2/data/confirm.json`. The file sha256 is
+`d63519acb69a048d72702848d1a3b35d6f6e80c161d9a0b86b4286ee07ee556d`, the same
+value frozen above. Evidence: `docs/evidence/x2-e2/confirm/`. Chance top-1
+0.0590. Seed-averaged:
+
+| | T1 | T2 | T3 | T4 |
+|---|---|---|---|---|
+| A root-only | 0.610 | – | – | – |
+| B all-info one pass | 0.723 | – | – | – |
+| C progressive | 0.569 | 0.727 | 0.710 | 0.710 |
+
+Per seed, top-1: root 0.6385 / 0.5808; all-info 0.7308 / 0.7154; progressive
+T1 0.5231 / 0.6154, T2 0.7154 / 0.7385, T3 0.7038 / 0.7154, T4 0.7038 / 0.7154.
+
+* Q1 (T3 or T4 − T1, top-1): +0.140, CI [+0.094, +0.188], both seeds positive
+  → **SIGNAL**. Mass +0.133, CI wholly above 0.
+* Q2 (progressive T4 − all-info T1, top-1): −0.013, CI [−0.046, +0.019]
+  → **no iterative-integration signal**. Mass −0.034, CI [−0.046, −0.021],
+  wholly below 0. The decision rule uses top-1. On top-1 the one-pass net is
+  not a significant win either (reverse CI crosses 0).
+* Q3 (T4 − T3): exactly 0 on every position. The fourth thought does not
+  change the decision.
+* Progressive T1 is below root-only (−0.040, CI [−0.081, −0.002]). Progressive
+  T3 and T4 beat root-only by +0.100, CI [+0.054, +0.148], both seeds positive.
+* Planner stable across T1..T4 (RMS ratio < 4 in both seeds).
+* Family T4−T1 top-1: KQK +0.221 [+0.067, +0.375], KRK +0.250 [+0.154, +0.356],
+  KQRK +0.115 [+0.038, +0.202], KQQK +0.087 [−0.010, +0.183], KRRK +0.029
+  [−0.029, +0.087]. The overall signal is not uniform.
+* **OUTCOME: PARTIAL GO – TOOL.** Exact reply information raises progressive
+  accuracy from T1 to T3. One pass over the same information matches it. The
+  extra integration step does not.
+
+T2's seed-averaged top-1 is 0.727, above T4. Q1 is defined on T3 and T4, so
+this does not change the outcome.
+
+This is not the X2-E1 table. There, all-info and progressive T3/T4 were 1.000
+with the mate count exposed. Root-only, which never received that count, is
+0.610 here and was 0.608 there. No strength claim follows from these scores.
+The confirm pass itself took 35s of wall clock for all six evals; the first
+forward of each process includes startup, so those forward seconds are not a
+new latency benchmark.

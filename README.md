@@ -7,6 +7,8 @@ external search?
 
 **Audit (2026-11-27).** Defects, leaked labels, stale stop-orders, and the
 workstation/HP split are logged in [`docs/AUDIT_2026-11-27.md`](docs/AUDIT_2026-11-27.md).
+X2-E2, the same mate-in-2 comparison with the next-player mate count withheld,
+is measured in [`docs/HP_X2_EXPERIMENTS.md`](docs/HP_X2_EXPERIMENTS.md).
 
 **Status (Phase 4, in progress).** The full learning loop exists and runs
 on the RTX 2000 Ada workstation: PUCT self-play → batched GPU inference →
