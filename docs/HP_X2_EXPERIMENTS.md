@@ -223,5 +223,29 @@ pick a learning rate and do not open confirm. If a run hits a non-finite loss
 or the GPU errors, stop that arm and record the log. Do not raise the update
 count to chase a score. 300 updates is the same compute as X2-E1.
 
+### Learning-rate screen (MEASURED, tune only)
+
+Progressive, seed 1, 300 updates, binary `e06168d`. Confirm was not read.
+Logs: `runs/x2/e2/lr/prog-lr3e-5.log`, `prog-lr1e-4.log`, `prog-lr3e-4.log`.
+Each `experiment.json` records `expose_next_mate_counts: false`.
+
+| lr | tune T4 top-1 | tune T4 CE | wall | peak VRAM |
+|---|---|---|---|---|
+| 3e-5 | 0.2077 | 3.0391 | 352s | 1667 MiB |
+| 1e-4 | 0.4923 | 2.1243 | 355s | 1667 MiB |
+| 3e-4 | 0.6692 | 1.4864 | 352s | 1667 MiB |
+
+Highest T4 top-1 wins, then lower T4 CE. **3e-4** is selected. There is no tie.
+Tune chance top-1 is 0.0542. All three runs finished update 300 with a finite
+loss. These numbers are not a confirmation result. On this non-leaking task the
+tune T4 score does not saturate at 1.000, which is what the leaked X2-E1 screen
+did at both 1e-4 and 3e-4.
+
+Steady updates on this binary took about 1.12s, against about 0.74s in the
+X2-E1 `prog-lr3e-4.log`. The logged loss was still holding the autodiff graph.
+The six trainings use the follow-up that detaches that value before backward.
+The learning rate does not change.
+
 ### Status
-NOT RUN. No number under this heading is a result.
+Learning rate selected: 3e-4. The six trainings and the confirm evaluation are
+not in this section yet. No confirmation number here is a result.

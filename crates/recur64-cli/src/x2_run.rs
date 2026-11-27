@@ -576,8 +576,9 @@ fn train_generic<B: AutodiffBackend>(cfg: &ProbeConfig, args: &TrainArgs) -> any
                 args.lr * (((start_update + u + 1) as f64) / args.warmup.max(1) as f64).min(1.0);
             let mut acc = GradientsAccumulator::new();
             // into_scalar syncs the device. Reading it before backward stalls the
-            // GPU between forward and backward on every micro-batch. The value is
-            // kept and reduced once, and a non-finite loss still refuses the step.
+            // GPU between forward and backward. The logged value is detached so
+            // the autodiff graph is not kept alive until that read. A non-finite
+            // sum still refuses the optimizer step.
             let mut logged: Vec<(usize, Tensor<B, 1>)> = Vec::with_capacity(chunks_per_update);
             for k in 0..chunks_per_update {
                 let idx: Vec<usize> = (0..args.micro_batch)
@@ -602,7 +603,7 @@ fn train_generic<B: AutodiffBackend>(cfg: &ProbeConfig, args: &TrainArgs) -> any
                 let loss = (policy_ce(&r.policy, &tg.policy_target)
                     + wdl_ce(&r.wdl_logits, &tg.wdl_target) * args.value_weight)
                     / chunks_per_update as f32;
-                let kept = loss.clone();
+                let kept = loss.clone().detach();
                 acc.accumulate(&model, GradientsParams::from_grads(loss.backward(), &model));
                 logged.push((t, kept));
             }
