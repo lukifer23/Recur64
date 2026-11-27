@@ -116,9 +116,19 @@ Confirm set (260 positions, chance top-1 0.0590), seed-averaged:
 * Q3 (T4 − T3): exactly 0 on every position → the final integration step is redundant.
 * Progressive T1 is *below* root-only (−0.056, CI [−0.090, −0.023]); T3/T4 − root-only
   +0.392 (SIGNAL). Planner stable (RMS ratio < 4 in both seeds).
-* **OUTCOME: PARTIAL GO – TOOL.** The exact world-model information is what solves the task
-  and a progressively-trained network exploits it at T3; a one-pass network exploits the
-  same information equally well. Recurrent integration has not earned itself.
+* **OUTCOME as recorded on 2026-09-30: PARTIAL GO – TOOL.** The exact world-model
+  information is what solves the task and a progressively-trained network exploits it at
+  T3; a one-pass network exploits the same information equally well. Recurrent integration
+  was reported as not having earned itself.
+
+**This outcome does not test recurrence.** The reply record's next-player mate count is
+the label. The coprocessor test
+`a_forced_mate_in_two_is_recoverable_from_facts_alone` shows a trivial rule recovers
+every forcing first move from that byte. Both B and C reached 1.000 because thought 3
+(and all-info at T1) is handed the answer. The caveat below said this at the time. The
+code now withholds that channel unless `expose_next_mate_counts = true`, and `x2 train`
+/ `x2 eval` refuse the leaking setting unless `--allow-known-label-leak` is passed.
+The measured table above is unchanged and is not a recurrence result.
 
 Caveats (INFERRED): the reply-set records include next-player mate counts, so the task is
 close to solvable from a single feature once replies are visible (ceiling at 1.000 for both
@@ -133,3 +143,85 @@ Replies 536 µs/pos (98 reply moves applied, 3530 next-player moves enumerated);
 0.50 / 1.43 / 26.5 ms/pos. GPU forward per batch of 32 (steady): T1 31.0 ms, T2 39.2,
 T3 58.2, T4 63.5; tool CPU 0.7 / 0.7 / 11.5 / 11.5 ms; board encoder runs 1 at every T;
 peak VRAM 515 MiB forward, 1607 MiB training (batch 32 micro-batches).
+
+## X2-E2 — withheld next-player mate count (pre-registered; NOT RUN)
+
+This section is the pre-registration. It is committed before any confirmation-set
+evaluation of this protocol. The confirm file is not an input to the learning-rate
+screen, to training, or to the choice of learning rate. Its hash is recorded so a
+later eval can show it was the same file.
+
+### Why
+X2-E1 measured a leaked task. Planner feature 15 was the reply record's next-player
+mate count, and both the all-info net and the progressive net scored confirm top-1
+1.000. That table stays where it is. It is not a recurrence result.
+
+### Same task, label removed
+`expose_next_mate_counts = false` in `configs/x2_progressive_cuda.toml`,
+`configs/x2_allinfo_cuda.toml`, and `configs/x2_rootonly_cuda.toml`. Planner feature
+15 is written as 0. Packed byte 13 is unchanged, so the audit and the native/WASM
+parity still see the count. `x2 train` and `x2 eval` refuse the flag being true
+unless `--allow-known-label-leak` is passed. E2 does not pass that flag. A config
+that omits the key still deserializes as exposed, which is how X2-E1 was trained;
+those checkpoints are not reloaded here.
+
+The successor board is still the position after the move. Learning mate-in-1 from
+that board is the question. A precomputed mate count is not.
+
+### Data (not regenerated)
+Same files as X2-E1. SHA-256 measured on 2026-11-27 and checked against the E1 run
+records (`runs/x2/main/progressive-s1/experiment.json` and
+`docs/evidence/x2/progressive-s1-confirm.json` field `data_sha256`):
+
+| file | sha256 |
+|---|---|
+| `runs/x2/data/train.json` | `943bec444aa05c13c6d2cb9c3a513e26ac1668c81d2fbec7ca06f55789b89790` |
+| `runs/x2/data/tune.json` | `acff10f7e59ffe7e856b8af4e6d43f3ccd2daa1ae29801c50d0a7fda6554b037` |
+| `runs/x2/data/confirm.json` | `d63519acb69a048d72702848d1a3b35d6f6e80c161d9a0b86b4286ee07ee556d` |
+
+Splits, filters, and chance top-1 stay the X2-PRE numbers. Confirm stays sealed
+until the six trainings below have finished.
+
+### Protocol
+Same as X2-PRE, with the learning rate chosen again because 3e-4 was selected on
+the leaked task.
+
+* Variants A root-only `fixed_1`, B all-info `fixed_1`, C progressive
+  `uniform_1_4_v1`. Visual off. Seeds 1 and 2.
+* 300 updates, 128 positions per update, micro-batch 32, AdamW, value weight 0.1,
+  warmup 30 updates, `--eval-every 100` on the tune set only. Final tune summary
+  is written. The confirm file is not passed to `x2 train`.
+* Learning-rate screen: progressive, seed 1, `{3e-5, 1e-4, 3e-4}`, on tune only.
+  Pick the highest T4 top-1. Break a tie by lower T4 CE. Train loss is not the
+  criterion. Apply that one learning rate to all six runs. Do not open confirm
+  while choosing.
+* Decision rules Q1, Q2, Q3, planner stability, and the outcome labels are the
+  ones frozen in X2-PRE. No process-supervision rescue is part of this
+  pre-registration. Visual A/B is not part of E2.
+* Training reads the cached Replies-horizon world model. Every latency number
+  comes from live `x2 eval` or `x2 bench`. Cached and live times are not compared.
+* One binary for every arm:
+  `cargo build --release -p recur64-cli --features cuda`,
+  `CARGO_TARGET_DIR=target-dev`, toolchain 1.97.1, Burn 0.21.0,
+  `CUDARC_CUDA_VERSION=12090` from `.cargo/config.toml`. Cargo keeps the default
+  `cpu` feature on. `fusion` and `autotune` stay off. D55 measured those on the
+  main model, not on Chimera V2. The X2-E1 binary is not reused.
+* The loss is unchanged. The host reads the loss scalar after backward has been
+  queued, and refuses a non-finite sum before the optimizer step. Any speed
+  change from that reorder is NOT MEASURED until these logs exist.
+* Outputs go to `runs/x2/e2/`. `runs/x2/lr` and `runs/x2/main` are left as the
+  X2-E1 record.
+* Launch scripts: `scripts/x2-e2-lr-screen.sh`, `scripts/x2-e2-train.sh`,
+  `scripts/x2-e2-confirm.sh`. The confirm script is a separate step. It runs
+  live `x2 eval` on the confirm file, then `x2 analyze` for Q1/Q2/Q3. It does
+  not run until this section is on `origin` and `runs/x2/e2/main/done.txt`
+  exists.
+
+### Stop
+If the screen does not produce three finite `tune-summary.json` files, do not
+pick a learning rate and do not open confirm. If a run hits a non-finite loss
+or the GPU errors, stop that arm and record the log. Do not raise the update
+count to chase a score. 300 updates is the same compute as X2-E1.
+
+### Status
+NOT RUN. No number under this heading is a result.

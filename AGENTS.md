@@ -8,8 +8,13 @@ These rules govern implementation agents.
 - Execute **only the assigned phase**. The master plan describes later work; it
   does not authorize building it now.
 - Do not scaffold empty crates/modules for future phases.
-- Do not implement chess rules, search (PUCT/Gumbel), self-play, replay, UCI,
-  arenas, diffusion, or long training runs before their phase.
+- Do not start a new implementation of chess rules, search (PUCT/Gumbel),
+  self-play, replay, UCI, arenas, diffusion, or a long training run when that
+  work is not already in the tree and the owner did not ask for it.
+- Those systems already exist in this repository. A defect in them is in scope
+  when the owner asks for the repair. Do not cite this file as a reason to
+  leave a wrong test, a label leak, or a hang in place.
+- `Grok-plan.md` is a historical prompt. It is not a live stop order.
 - Do not switch training to Python, write custom autodiff, write custom CUDA
   kernels, or use Docker without a separate explicit architecture decision.
 

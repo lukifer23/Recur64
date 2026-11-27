@@ -1,3 +1,12 @@
+# HISTORICAL PROMPT. NOT CURRENT ORDERS.
+
+This file is an old plan-mode prompt for HP H1. The STOP / do-not-modify /
+do-not-train instructions in it are not live. The branch it names is not the
+current checkout. Read `docs/AUDIT_2026-11-27.md` and `docs/STATUS.md` for the
+state of the tree. Do not follow the instructions below.
+
+---
+
 You are the senior research engineer and independent experimental-design reviewer
 for:
 

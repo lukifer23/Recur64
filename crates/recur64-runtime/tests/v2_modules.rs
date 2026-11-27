@@ -10,7 +10,7 @@ use recur64_coproc::ComputeProviderKind;
 use recur64_coproc::world::WorldHorizon;
 use recur64_coproc::world::{REPLY_BYTES, SUCC_BYTES, reply_offset, succ_offset, world_output_len};
 use recur64_core::{GameState, StandardMove};
-use recur64_model::chimera2::{ChimeraV2Model, V2Options};
+use recur64_model::chimera2::{ChimeraV2Model, REPLY_FEAT_DIM, REPLY_NEXT_MATE_INDEX, V2Options};
 use recur64_model::config::ModelConfig;
 use recur64_model::experimental::{
     Architecture, CandidateFactsConfig, CandidateFactsProviderKind, ChimeraV2Config,
@@ -54,6 +54,7 @@ fn exp(schedule: InfoSchedule) -> ExperimentalConfig {
         world_provider: ComputeProviderKind::NativeV1,
         w_cap: 64,
         r_cap: 12,
+        expose_next_mate_counts: true,
         fact_shortcut: false,
     };
     e.candidate_facts = CandidateFactsConfig {
@@ -1064,4 +1065,155 @@ fn world_decoded_and_native_candidate_facts_feed_the_network_identically() {
     let b: Vec<f32> = native.input.cand_facts.into_data().to_vec().unwrap();
     assert_eq!(a, b);
     assert!(a.iter().all(|v| (0.0..=1.0).contains(v)));
+}
+
+/// The packed world model still records next-player mate counts, which are the
+/// mate-in-2 label. The planner tensor gets that channel only when the config
+/// asks for the historical leak.
+#[test]
+fn next_player_mate_counts_stay_in_the_bytes_and_out_of_the_planner() {
+    let device = Default::default();
+    let state = first_krk_with_a_mating_reply();
+    let bytes = compute_world_bytes(
+        std::slice::from_ref(&state),
+        &NativeWorldModel,
+        64,
+        12,
+        WorldHorizon::Replies,
+    )
+    .unwrap();
+    let raw_positive = mating_reply_count(&bytes[0], 64, 12);
+    assert!(
+        raw_positive > 0,
+        "the packed record must keep the mate count for audit"
+    );
+
+    let leaking = exp(InfoSchedule::AllAtOnce);
+    let mut withheld = leaking.clone();
+    withheld.v2.expose_next_mate_counts = false;
+    let leak = mate_channel::<EvalB>(&leaking, &state, &device);
+    let clean = mate_channel::<EvalB>(&withheld, &state, &device);
+    assert_eq!(leak.iter().filter(|v| **v > 0.0).count(), raw_positive);
+    assert!(
+        clean.iter().all(|v| *v == 0.0),
+        "withheld planner channel is not zero: {clean:?}"
+    );
+    // The rest of the reply vector is unchanged, so this is a channel gate,
+    // not a different world model.
+    let leak_all = all_reply_feats::<EvalB>(&leaking, &state, &device);
+    let clean_all = all_reply_feats::<EvalB>(&withheld, &state, &device);
+    assert_eq!(leak_all.len(), clean_all.len());
+    for (i, (a, b)) in leak_all.iter().zip(&clean_all).enumerate() {
+        if i % REPLY_FEAT_DIM == REPLY_NEXT_MATE_INDEX {
+            continue;
+        }
+        assert_eq!(a, b, "feature {i} changed when only the mate count should");
+    }
+}
+
+fn mating_reply_count(bytes: &[u8], w_cap: usize, r_cap: usize) -> usize {
+    let n = u16::from_le_bytes([bytes[0], bytes[1]]) as usize;
+    let mut raw_positive = 0usize;
+    for ci in 0..n {
+        for ri in 0..r_cap {
+            let base = reply_offset(w_cap) + (ci * r_cap + ri) * REPLY_BYTES;
+            if bytes[base] == 1 && bytes[base + 13] > 0 {
+                raw_positive += 1;
+            }
+        }
+    }
+    raw_positive
+}
+
+fn all_reply_feats<B: Backend>(
+    e: &ExperimentalConfig,
+    state: &GameState,
+    device: &B::Device,
+) -> Vec<f32> {
+    let batch = build_v2_batch::<B>(
+        std::slice::from_ref(state),
+        e,
+        Some(&NativeWorldModel),
+        None,
+        WorldHorizon::Replies,
+        device,
+    )
+    .unwrap();
+    batch
+        .input
+        .world
+        .unwrap()
+        .reply_feats
+        .into_data()
+        .to_vec()
+        .unwrap()
+}
+
+fn mate_channel<B: Backend>(
+    e: &ExperimentalConfig,
+    state: &GameState,
+    device: &B::Device,
+) -> Vec<f32> {
+    all_reply_feats::<B>(e, state, device)
+        .chunks(REPLY_FEAT_DIM)
+        .map(|c| c[REPLY_NEXT_MATE_INDEX])
+        .collect()
+}
+
+fn first_krk_with_a_mating_reply() -> GameState {
+    let wk = 18usize; // c3
+    for bk in 0..64usize {
+        for rk in 0..64usize {
+            let adjacent = (bk % 8).abs_diff(wk % 8) <= 1 && (bk / 8).abs_diff(wk / 8) <= 1;
+            if bk == wk || rk == wk || rk == bk || adjacent {
+                continue;
+            }
+            let mut grid = [' '; 64];
+            grid[wk] = 'K';
+            grid[bk] = 'k';
+            grid[rk] = 'R';
+            let mut fen = String::new();
+            for rank in (0..8).rev() {
+                let mut empty = 0;
+                for file in 0..8 {
+                    let c = grid[rank * 8 + file];
+                    if c == ' ' {
+                        empty += 1;
+                    } else {
+                        if empty > 0 {
+                            fen.push_str(&empty.to_string());
+                            empty = 0;
+                        }
+                        fen.push(c);
+                    }
+                }
+                if empty > 0 {
+                    fen.push_str(&empty.to_string());
+                }
+                if rank > 0 {
+                    fen.push('/');
+                }
+            }
+            fen.push_str(" w - - 0 1");
+            let Ok(state) = GameState::from_fen(&fen) else {
+                continue;
+            };
+            if state.legal_actions().is_empty() {
+                continue;
+            }
+            let Ok(bytes) = compute_world_bytes(
+                std::slice::from_ref(&state),
+                &NativeWorldModel,
+                64,
+                12,
+                WorldHorizon::Replies,
+            ) else {
+                continue;
+            };
+            if mating_reply_count(&bytes[0], 64, 12) > 0 {
+                return state;
+            }
+        }
+    }
+    panic!("KRK scan found no next-player mate count");
 }

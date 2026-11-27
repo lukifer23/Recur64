@@ -657,9 +657,11 @@ mod tests {
             .count()
     }
 
-    /// The same set, derived ONLY from the world model's facts: a first move whose
-    /// successor is ongoing, has replies, and whose every reply record reports at
-    /// least one mating continuation. There is no forced-mate bit in the output.
+    /// The same set, derived ONLY from the packed mate counts (byte 13): a first
+    /// move whose successor is ongoing, has replies, and whose every reply record
+    /// reports at least one mating continuation. There is no single forced-mate
+    /// bit. The count itself is the label. The planner must not be given it
+    /// (`expose_next_mate_counts`). These bytes stay so the leak can be audited.
     fn forcing_first_moves_from_facts(out: &[u8], n: usize, w_cap: usize, r_cap: usize) -> usize {
         (0..n)
             .filter(|ci| {

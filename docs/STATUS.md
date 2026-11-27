@@ -1,5 +1,14 @@
 # Recur64 — Status
 
+**Read this first (2026-11-27).** This file is a stacked log. Early sections
+still say Phase 0 is the next gate, and the X15 section says CUDA was not run
+and then later says it was. Those sections are historical. The checkout is
+`experiment/hp-r15-h3-integration`. The defect log, including the X2 mate-count
+label leak, is `docs/AUDIT_2026-11-27.md`. Do not treat a superseded paragraph
+in this file as the current result.
+
+# Recur64 — Status (historical log)
+
 ## COMPLETED
 
 - Canonical repo identity: project renamed to **Recur64**; specs preserved as

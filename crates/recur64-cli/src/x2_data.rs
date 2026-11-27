@@ -488,7 +488,9 @@ pub fn run_gen(args: GenArgs) -> anyhow::Result<()> {
                 per_kind
             };
             if want < per_kind {
-                println!("  {split} {kind}: capped at {want} of the requested {per_kind} (small pool)");
+                println!(
+                    "  {split} {kind}: capped at {want} of the requested {per_kind} (small pool)"
+                );
             }
             let (v, st) = gen_kind(
                 seed,

@@ -392,7 +392,16 @@ fn search_rounds<G: PuctGame>(root: &mut Node<G>, cfg: &PuctConfig) -> Result<()
             }
         }
         if leaves.is_empty() {
-            continue;
+            // Terminal resolutions can consume the rest of the budget without
+            // queueing a network leaf. That round is finished.
+            // A collision before any leaf was queued is not finished: looping
+            // here spins forever, because the pending edge is still pending.
+            if done >= cfg.simulations {
+                break;
+            }
+            return Err(EvalError::Invalid(
+                "multi-leaf search collided with a pending leaf before any leaf was queued".into(),
+            ));
         }
         let legal: Vec<Vec<G::Action>> = leaves.iter().map(|(_, g)| g.legal_actions()).collect();
         let evals = {

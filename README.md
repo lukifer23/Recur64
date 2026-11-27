@@ -5,6 +5,9 @@ matched end-to-end compute, does a small **recurrent** square-token transformer
 that spends compute on internal refinement beat spending the same compute on
 external search?
 
+**Audit (2026-11-27).** Defects, leaked labels, stale stop-orders, and the
+workstation/HP split are logged in [`docs/AUDIT_2026-11-27.md`](docs/AUDIT_2026-11-27.md).
+
 **Status (Phase 4, in progress).** The full learning loop exists and runs
 on the RTX 2000 Ada workstation: PUCT self-play → batched GPU inference →
 replay → audit → train → checkpoint → searched and raw arenas → report.

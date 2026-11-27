@@ -76,6 +76,24 @@ pub fn run(args: X2Args) -> anyhow::Result<()> {
         .unwrap_or_else(|_| Err(anyhow::anyhow!("x2 worker thread panicked")))
 }
 
+/// X2-E1 trained with next-player mate counts in the planner. That channel is
+/// the mate-in-2 label. Training or evaluating it requires an explicit opt-in.
+fn refuse_label_leak(cfg: &ProbeConfig, allow: bool) -> anyhow::Result<()> {
+    if cfg.experimental.v2.expose_next_mate_counts && !allow {
+        anyhow::bail!(
+            "experimental.v2.expose_next_mate_counts is true. The reply record's \
+             next-player mate count is the mate-in-2 label: a trivial rule recovers \
+             every forcing first move from that byte alone (coproc world test \
+             `a_forced_mate_in_two_is_recoverable_from_facts_alone`). X2-E1 used \
+             this setting, so both the one-pass and the progressive nets scored \
+             1.000 once replies were visible. That run does not test recurrence. \
+             Set expose_next_mate_counts = false, or pass --allow-known-label-leak \
+             to reproduce the historical leak on purpose."
+        );
+    }
+    Ok(())
+}
+
 fn load_cfg(path: &Path) -> anyhow::Result<ProbeConfig> {
     let cfg = ProbeConfig::from_toml_str(&std::fs::read_to_string(path)?)?;
     anyhow::ensure!(
@@ -404,6 +422,9 @@ pub struct TrainArgs {
     /// Train on this many positions only (micro-overfit); 0 = all.
     #[arg(long, default_value_t = 0)]
     pub limit: usize,
+    /// Reproduce X2-E1, which fed the mate-in-2 label into the planner.
+    #[arg(long, default_value_t = false)]
+    pub allow_known_label_leak: bool,
     #[arg(long)]
     pub resume: Option<PathBuf>,
     #[arg(long, default_value_t = 3000.0)]
@@ -554,7 +575,10 @@ fn train_generic<B: AutodiffBackend>(cfg: &ProbeConfig, args: &TrainArgs) -> any
             let lr =
                 args.lr * (((start_update + u + 1) as f64) / args.warmup.max(1) as f64).min(1.0);
             let mut acc = GradientsAccumulator::new();
-            let mut by_t: BTreeMap<usize, (f32, usize)> = BTreeMap::new();
+            // into_scalar syncs the device. Reading it before backward stalls the
+            // GPU between forward and backward on every micro-batch. The value is
+            // kept and reduced once, and a non-finite loss still refuses the step.
+            let mut logged: Vec<(usize, Tensor<B, 1>)> = Vec::with_capacity(chunks_per_update);
             for k in 0..chunks_per_update {
                 let idx: Vec<usize> = (0..args.micro_batch)
                     .map(|j| order[(cursor + k * args.micro_batch + j) % order.len()])
@@ -578,16 +602,40 @@ fn train_generic<B: AutodiffBackend>(cfg: &ProbeConfig, args: &TrainArgs) -> any
                 let loss = (policy_ce(&r.policy, &tg.policy_target)
                     + wdl_ce(&r.wdl_logits, &tg.wdl_target) * args.value_weight)
                     / chunks_per_update as f32;
-                let l: f32 = loss.clone().into_scalar().elem();
-                anyhow::ensure!(l.is_finite(), "non-finite loss {l} at update {u} (T={t})");
-                let e = by_t.entry(t).or_insert((0.0, 0));
-                e.0 += l * chunks_per_update as f32;
-                e.1 += 1;
+                let kept = loss.clone();
                 acc.accumulate(&model, GradientsParams::from_grads(loss.backward(), &model));
+                logged.push((t, kept));
             }
+            anyhow::ensure!(
+                !logged.is_empty(),
+                "update {} queued no micro-batches",
+                start_update + u + 1
+            );
+            let finite = logged
+                .iter()
+                .skip(1)
+                .fold(logged[0].1.clone(), |sum, (_, term)| sum + term.clone());
+            let sum: f32 = finite.into_scalar().elem();
+            anyhow::ensure!(
+                sum.is_finite(),
+                "non-finite loss {sum} at update {}",
+                start_update + u + 1
+            );
             cursor += args.batch_positions;
             model = optim.step(lr, model, acc.grads());
             if u == 0 || (u + 1) % 10 == 0 || u + 1 == args.updates {
+                let mut by_t: BTreeMap<usize, (f32, usize)> = BTreeMap::new();
+                for (t, tensor) in &logged {
+                    let l: f32 = tensor.clone().into_scalar().elem();
+                    anyhow::ensure!(
+                        l.is_finite(),
+                        "non-finite loss {l} at update {} (T={t})",
+                        start_update + u + 1
+                    );
+                    let e = by_t.entry(*t).or_insert((0.0, 0));
+                    e.0 += l * chunks_per_update as f32;
+                    e.1 += 1;
+                }
                 let s: Vec<String> = by_t
                     .iter()
                     .map(|(t, (l, n))| format!("T{t}={:.4}", l / *n as f32))
@@ -684,6 +732,7 @@ fn train_generic<B: AutodiffBackend>(cfg: &ProbeConfig, args: &TrainArgs) -> any
 
 fn run_train(args: TrainArgs) -> anyhow::Result<()> {
     let cfg = load_cfg(&args.config)?;
+    refuse_label_leak(&cfg, args.allow_known_label_leak)?;
     match cfg.device {
         recur64_model::config::DeviceKind::Cpu => {
             train_generic::<recur64_model::train::CpuTrainBackend>(&cfg, &args)
@@ -718,6 +767,9 @@ pub struct EvalArgs {
     pub json_out: PathBuf,
     #[arg(long, default_value_t = 64)]
     pub batch: usize,
+    /// Evaluate a checkpoint that was trained with the mate-count channel on.
+    #[arg(long, default_value_t = false)]
+    pub allow_known_label_leak: bool,
 }
 
 fn eval_generic<B: Backend>(cfg: &ProbeConfig, args: &EvalArgs) -> anyhow::Result<()> {
@@ -784,6 +836,7 @@ fn eval_generic<B: Backend>(cfg: &ProbeConfig, args: &EvalArgs) -> anyhow::Resul
 
 fn run_eval(args: EvalArgs) -> anyhow::Result<()> {
     let cfg = load_cfg(&args.config)?;
+    refuse_label_leak(&cfg, args.allow_known_label_leak)?;
     match cfg.device {
         recur64_model::config::DeviceKind::Cpu => eval_generic::<burn::backend::Flex>(&cfg, &args),
         recur64_model::config::DeviceKind::Cuda => {
@@ -1075,6 +1128,14 @@ fn run_info(args: InfoArgs) -> anyhow::Result<()> {
         &device,
     )?;
     println!("config   : {}", cfg.name);
+    println!(
+        "next-player mate counts : {}",
+        if cfg.experimental.v2.expose_next_mate_counts {
+            "EXPOSED (this is the mate-in-2 label; x2 train/eval will refuse it)"
+        } else {
+            "withheld from the planner"
+        }
+    );
     println!(
         "identity : {}",
         serde_json::to_string(&cfg.experimental.identity()?)?

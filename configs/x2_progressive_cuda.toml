@@ -35,6 +35,11 @@ info_schedule = "progressive"
 world_provider = "native_v1"
 w_cap = 64
 r_cap = 16
+# X2-E1 omitted this key. The serde default is true, which feeds the
+# next-player mate count into the planner. That count is the mate-in-2 label,
+# and both the one-pass and progressive nets then scored 1.000. Those numbers
+# are not a recurrence result. This file withholds the channel.
+expose_next_mate_counts = false
 
 [experimental.candidate_facts]
 provider = "native_v1"

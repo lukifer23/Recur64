@@ -35,6 +35,10 @@ info_schedule = "all_at_once"
 world_provider = "native_v1"
 w_cap = 64
 r_cap = 16
+# See configs/x2_progressive_cuda.toml. False withholds the mate-in-2 label.
+# Omit the key, or set true, only to reproduce X2-E1, and pass
+# --allow-known-label-leak to train or eval.
+expose_next_mate_counts = false
 
 [experimental.candidate_facts]
 provider = "native_v1"

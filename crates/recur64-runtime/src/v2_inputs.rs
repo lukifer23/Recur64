@@ -110,6 +110,7 @@ fn unpack_one(
     succ_flags: &mut Vec<f32>,
     reply_feats: &mut Vec<f32>,
     reply_mask: &mut Vec<f32>,
+    expose_next_mate_counts: bool,
 ) -> (usize, usize) {
     let n = u16::from_le_bytes([bytes[0], bytes[1]]) as usize;
     let (mut succs, mut replies) = (0usize, 0usize);
@@ -174,10 +175,17 @@ fn unpack_one(
                 reply_feats.push(if k == terminal { 1.0 } else { 0.0 });
             }
             reply_feats.push(f32::from(bytes[base + 10]));
-            // next-player summary: legal, mates, checks, captures, promotions, max cap, max gain
+            // next-player summary: legal, mates, checks, captures, promotions, max cap, max gain.
+            // `mates` (packed byte 13) is the mate-in-2 label. The bytes keep it.
+            // The planner channel is zero unless the config asks for the historical leak.
+            let mates = if expose_next_mate_counts {
+                clip(bytes[base + 13], 8.0)
+            } else {
+                0.0
+            };
             reply_feats.extend_from_slice(&[
                 clip(bytes[base + 12], 32.0),
-                clip(bytes[base + 13], 8.0),
+                mates,
                 clip(bytes[base + 14], 16.0),
                 clip(bytes[base + 15], 16.0),
                 clip(bytes[base + 16], 4.0),
@@ -341,7 +349,17 @@ pub fn build_v2_batch<B: Backend>(
                     ToolComputeMode::Cached => phases.cached_stats.add(&WorldStats::from_bytes(x)),
                     _ => phases.stats.add(&WorldStats::from_bytes(x)),
                 }
-                let (s, r) = unpack_one(x, w_cap, r_cap, h, &mut sb, &mut sf, &mut rf, &mut rm);
+                let (s, r) = unpack_one(
+                    x,
+                    w_cap,
+                    r_cap,
+                    h,
+                    &mut sb,
+                    &mut sf,
+                    &mut rf,
+                    &mut rm,
+                    v.expose_next_mate_counts,
+                );
                 phases.successors += s;
                 phases.replies += r;
                 phases.world_states += 1 + s + r;

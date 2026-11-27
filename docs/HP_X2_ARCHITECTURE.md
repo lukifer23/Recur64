@@ -113,6 +113,8 @@ list). Output: a packed `u8` buffer whose length is a pure function of `(w_cap, 
 | successor | candidate | 72 | `terminal, in_check, n_replies, 0`; 64 piece codes in the child's canonical frame (0 empty, 1-6 mover's P N B R Q K, 7-12 opponent's); castling nibble, ep-file+1, halfmove clock, 0 |
 | reply | candidate x reply | 20 | `valid`; the reply's 8 facts; `terminal, check, n_next`; next-player summary: legal, mates, checks, captures, promotions, max captured value, max promotion gain; 0 |
 
+The packed `mates` byte is the mate-in-2 label. A first move is forcing exactly when every reply has a positive count. The bytes keep that count so an audit can see it. The planner tensor gets it only when `experimental.v2.expose_next_mate_counts = true`. That was the implicit X2-E1 setting. The current experiment configs set it to false. `x2 train` and `x2 eval` refuse `true` unless `--allow-known-label-leak` is passed.
+
 `terminal` codes: 0 ongoing, 1 checkmate, 2 stalemate, 3 insufficient material, 4 fifty-move.
 A reply-set larger than `r_cap`, or more candidates than `w_cap`, is a visible error, never
 silent truncation.

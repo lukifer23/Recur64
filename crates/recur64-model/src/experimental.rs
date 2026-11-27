@@ -477,6 +477,9 @@ fn d_v2_w_cap() -> usize {
 fn d_v2_r_cap() -> usize {
     16
 }
+fn d_expose_next_mate_counts() -> bool {
+    true
+}
 fn d_v2_provider() -> ComputeProviderKind {
     ComputeProviderKind::NativeV1
 }
@@ -515,6 +518,14 @@ pub struct ChimeraV2Config {
     /// Reply capacity per candidate.
     #[serde(default = "d_v2_r_cap")]
     pub r_cap: usize,
+    /// Feed the next-player mate count into the planner.
+    ///
+    /// Default `true` keeps old configs and checkpoints meaning what they meant:
+    /// X2-E1 trained with this channel on. It is the mate-in-2 label. A recurrence
+    /// run has to set it to `false`. `x2 train` and `x2 eval` refuse `true`
+    /// unless `--allow-known-label-leak` is passed.
+    #[serde(default = "d_expose_next_mate_counts")]
+    pub expose_next_mate_counts: bool,
     /// An independently gated small direct fact-logit shortcut (ablation; OFF).
     #[serde(default)]
     pub fact_shortcut: bool,
@@ -535,6 +546,7 @@ impl Default for ChimeraV2Config {
             world_provider: d_v2_provider(),
             w_cap: d_v2_w_cap(),
             r_cap: d_v2_r_cap(),
+            expose_next_mate_counts: d_expose_next_mate_counts(),
             fact_shortcut: false,
         }
     }
@@ -935,6 +947,18 @@ mod tests {
         let mut c = ExperimentalConfig::default();
         c.thought_steps = 2;
         assert!(c.validate(512).is_err());
+    }
+
+    #[test]
+    fn omitted_mate_count_flag_keeps_the_historical_leak() {
+        // Old X2 configs and checkpoints omit the key. Loading them must not
+        // silently change the channel those weights were trained with.
+        let c: ChimeraV2Config = toml::from_str("info_schedule = \"progressive\"").unwrap();
+        assert!(c.expose_next_mate_counts);
+        let off: ChimeraV2Config =
+            toml::from_str("info_schedule = \"progressive\"\nexpose_next_mate_counts = false")
+                .unwrap();
+        assert!(!off.expose_next_mate_counts);
     }
 
     #[test]

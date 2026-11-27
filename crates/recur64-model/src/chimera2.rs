@@ -35,6 +35,14 @@ pub const BOARD_CODES: usize = 13;
 pub const SUCC_FLAG_DIM: usize = 13;
 /// Features per reply token: 8 facts, terminal one-hot (5), check, 7 next-player summary.
 pub const REPLY_FEAT_DIM: usize = 21;
+/// Index of the next-player mate count inside a reply feature vector.
+///
+/// Layout is `8 reply facts + 5 terminal one-hot + 1 in-check + [legal, mates, ...]`.
+/// That mate count is the mate-in-2 label: a first move is forcing exactly when
+/// every reply has a positive count. The packed world-model bytes keep it for
+/// audit. The planner sees it only when `expose_next_mate_counts` is set.
+pub const REPLY_NEXT_MATE_INDEX: usize = 8 + 5 + 1 + 1;
+const _: () = assert!(REPLY_NEXT_MATE_INDEX < REPLY_FEAT_DIM);
 
 /// The world-model information as tensors (already unpacked and normalised).
 pub struct WorldTensors<B: Backend> {

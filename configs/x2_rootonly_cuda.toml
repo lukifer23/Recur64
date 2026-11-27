@@ -35,6 +35,9 @@ info_schedule = "root_only"
 world_provider = "native_v1"
 w_cap = 64
 r_cap = 16
+# Root-only never reads reply features. The flag is still false so a copied
+# config cannot silently turn the mate-in-2 label back on.
+expose_next_mate_counts = false
 
 [experimental.candidate_facts]
 provider = "native_v1"
