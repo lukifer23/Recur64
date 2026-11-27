@@ -1,0 +1,52 @@
+# X2-E3 arm B. K=2 successor boards, chosen once from candidate tokens.
+# The same two stay visible for both planner steps. Replies are not read.
+# The world model still expands every legal successor; the mask is not a
+# latency result. Visual fusion is off.
+
+name = "x2_e3_blind_cuda"
+device = "cuda"
+precision = "fp32"
+recurrence = [1]
+deep_supervision = false
+batch_size = 16
+seed = 1
+
+[model]
+width = 512
+heads = 8
+ffn = 768
+input_blocks = 2
+core_blocks = 4
+output_blocks = 0
+squares = 64
+in_features = 119
+policy_dim = 128
+wdl_classes = 3
+promo_codes = 5
+rms_eps = 1e-5
+
+[experimental]
+architecture = "chimera_v2"
+
+[experimental.v2]
+info_schedule = "blind_queries"
+query_k = 2
+world_provider = "native_v1"
+w_cap = 64
+r_cap = 16
+expose_next_mate_counts = false
+
+[experimental.candidate_facts]
+provider = "native_v1"
+enabled = true
+
+[experimental.visual]
+provider = "render_v1"
+enabled = false
+resolution = 64
+channels = 48
+blocks = 3
+
+[experimental.retrieval]
+provider = "none"
+memory_tokens = 0

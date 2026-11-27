@@ -130,21 +130,20 @@ fn provider(cfg: &ProbeConfig) -> anyhow::Result<Option<Box<dyn WorldModelProvid
     }
 }
 
-/// Full-horizon world bytes for every state, computed on `threads` workers.
+/// World bytes for every state, computed on `threads` workers at `horizon`.
 fn cache_world(
     states: &[GameState],
     prov: &dyn WorldModelProvider,
     w_cap: usize,
     r_cap: usize,
+    horizon: WorldHorizon,
     threads: usize,
 ) -> anyhow::Result<Vec<Vec<u8>>> {
     let per = states.len().div_ceil(threads.max(1)).max(1);
     let parts: Vec<anyhow::Result<Vec<Vec<u8>>>> = std::thread::scope(|s| {
         let hs: Vec<_> = states
             .chunks(per)
-            .map(|c| {
-                s.spawn(move || compute_world_bytes(c, prov, w_cap, r_cap, WorldHorizon::Replies))
-            })
+            .map(|c| s.spawn(move || compute_world_bytes(c, prov, w_cap, r_cap, horizon)))
             .collect();
         hs.into_iter()
             .map(|h| {
@@ -196,6 +195,54 @@ impl Budget {
     }
 }
 
+/// Horizon stored in the training cache. Dump schedules stay at Replies.
+/// Selective queries cache Successor bytes so reply records, including the
+/// mate-count byte, never enter the training tensors.
+fn train_cache_horizon(schedule: InfoSchedule) -> WorldHorizon {
+    match schedule {
+        InfoSchedule::BlindQueries | InfoSchedule::SequentialQueries => WorldHorizon::Successor,
+        InfoSchedule::Progressive | InfoSchedule::AllAtOnce | InfoSchedule::RootOnly => {
+            WorldHorizon::Replies
+        }
+    }
+}
+
+/// Thoughts evaluated when `--thoughts` is omitted. A matched query budget
+/// evaluates T=1..=K. Dump schedules keep their historical defaults.
+fn default_thoughts(v: &recur64_model::experimental::ChimeraV2Config) -> usize {
+    if v.query_k > 0 {
+        v.query_k
+    } else if matches!(v.info_schedule, InfoSchedule::Progressive) {
+        4
+    } else {
+        1
+    }
+}
+
+/// Selective queries and a matched-depth root train at `fixed_<query_k>` only.
+fn enforce_matched_budget(
+    v: &recur64_model::experimental::ChimeraV2Config,
+    budget: Budget,
+) -> anyhow::Result<()> {
+    let matched = v.info_schedule.is_selective_query() || v.query_k > 0;
+    if !matched {
+        return Ok(());
+    }
+    match budget {
+        Budget::Uniform14 => anyhow::bail!(
+            "info_schedule {} with query_k {} requires --budget fixed_{}. A uniform dump budget is a different experiment",
+            v.info_schedule.label(),
+            v.query_k,
+            v.query_k
+        ),
+        Budget::Fixed(t) if t != v.query_k => anyhow::bail!(
+            "--budget fixed_{t} does not match query_k {}. Planner depth and query count are the same K",
+            v.query_k
+        ),
+        Budget::Fixed(_) => Ok(()),
+    }
+}
+
 fn targets_for<B: Backend>(
     data: &V2Data,
     idx: &[usize],
@@ -243,6 +290,10 @@ struct BudgetEval {
     ce: Vec<f32>,
     entropy: Vec<f32>,
     planner: Vec<PlannerRow>,
+    /// 1 when any selected query index is a correct move. Empty on dump schedules.
+    /// Diagnostic only: the decision rules do not read it.
+    #[serde(default)]
+    query_hit: Vec<f32>,
     board_encoder_runs: usize,
     planner_steps: usize,
     world_stats: WorldStatsJson,
@@ -318,6 +369,24 @@ fn eval_budget<B: Backend>(
             .into_data()
             .to_vec::<f32>()
             .unwrap_or_default();
+        let q_idx: Vec<f32> = out
+            .query_index
+            .as_ref()
+            .map(|q| q.clone().into_data().to_vec::<f32>().unwrap_or_default())
+            .unwrap_or_default();
+        let q_k = if chunk.is_empty() {
+            0
+        } else {
+            q_idx.len() / chunk.len()
+        };
+        if out.query_index.is_some() {
+            anyhow::ensure!(
+                q_k > 0 && q_idx.len() == chunk.len() * q_k,
+                "query index has {} values for {} positions",
+                q_idx.len(),
+                chunk.len()
+            );
+        }
         ev.forward_us += t0.elapsed().as_micros() as u64;
         ev.board_encoder_runs += out.counts.board_encoder_runs;
         ev.planner_steps += out.counts.planner_steps;
@@ -341,6 +410,14 @@ fn eval_budget<B: Backend>(
                 )
                 .0;
             ev.top1.push(f32::from(pos.correct.contains(&top)));
+            if q_k > 0 {
+                let sel = &q_idx[row * q_k..(row + 1) * q_k];
+                let hit = sel.iter().any(|i| {
+                    let idx = *i as i32;
+                    idx >= 0 && pos.correct.contains(&(idx as usize))
+                });
+                ev.query_hit.push(f32::from(hit));
+            }
             ev.mass.push(pos.correct.iter().map(|c| p[*c]).sum());
             ev.ce
                 .push(-pos.correct.iter().map(|c| l[*c]).sum::<f32>() / pos.correct.len() as f32);
@@ -444,6 +521,8 @@ fn train_generic<B: AutodiffBackend>(cfg: &ProbeConfig, args: &TrainArgs) -> any
     if let Budget::Fixed(t) = budget {
         anyhow::ensure!(t <= v.max_thoughts, "fixed budget above max_thoughts");
     }
+    enforce_matched_budget(v, budget)?;
+    let cache_h = train_cache_horizon(v.info_schedule);
     let train = V2Data::load(&args.train)?;
     let tune = V2Data::load(&args.tune)?;
     // Hard gates: capacity and the history contract, recomputed from the positions.
@@ -471,7 +550,7 @@ fn train_generic<B: AutodiffBackend>(cfg: &ProbeConfig, args: &TrainArgs) -> any
     let world = match &prov {
         Some(p) => {
             let t0 = Instant::now();
-            let w = cache_world(&states, p.as_ref(), v.w_cap, v.r_cap, args.threads)?;
+            let w = cache_world(&states, p.as_ref(), v.w_cap, v.r_cap, cache_h, args.threads)?;
             println!(
                 "world model cached for {} positions in {:.1}s ({} MB)",
                 w.len(),
@@ -522,11 +601,13 @@ fn train_generic<B: AutodiffBackend>(cfg: &ProbeConfig, args: &TrainArgs) -> any
         "train_sha256": file_sha(&args.train)?, "tune_sha256": file_sha(&args.tune)?,
         "history_contract": HISTORY_CONTRACT,
         "world_model_version": recur64_coproc::world::WORLD_MODEL_VERSION,
-        // Training reads a Replies-horizon cache: capability training only. Latency /
-        // compute-frontier numbers come from `x2 bench` / `x2 eval`, which run LIVE.
+        // Training reads a cached world model at `world_cache.horizon`. Latency
+        // numbers come from live `x2 bench` / `x2 eval`. A selective-query cache
+        // is the Successor horizon: every legal successor is still expanded, then
+        // masked. That encode count is not a query-cost result.
         "tool_compute_mode": if world.is_some() { "cached" } else { "none" },
         "world_cache": world.as_ref().map(|_| serde_json::json!({
-            "horizon": "replies", "w_cap": v.w_cap, "r_cap": v.r_cap,
+            "horizon": cache_h.label(), "w_cap": v.w_cap, "r_cap": v.r_cap,
             "positions": order.len(),
         })),
         "git": recur64_runtime::provenance::git_revision().unwrap_or("unknown"),
@@ -547,9 +628,10 @@ fn train_generic<B: AutodiffBackend>(cfg: &ProbeConfig, args: &TrainArgs) -> any
         serde_json::to_vec_pretty(&rec)?,
     )?;
     println!(
-        "x2 train: {} schedule={} budget={} lr={} updates={} params={} experiment {}",
+        "x2 train: {} schedule={} query_k={} budget={} lr={} updates={} params={} experiment {}",
         cfg.name,
         v.info_schedule.label(),
+        v.query_k,
         budget.label(),
         args.lr,
         args.updates,
@@ -560,11 +642,7 @@ fn train_generic<B: AutodiffBackend>(cfg: &ProbeConfig, args: &TrainArgs) -> any
     let chunks_per_update = args.batch_positions / args.micro_batch;
     let mut cursor = start_update * args.batch_positions;
     let started = Instant::now();
-    let tune_max_t = if matches!(v.info_schedule, InfoSchedule::Progressive) {
-        4
-    } else {
-        1
-    };
+    let tune_max_t = default_thoughts(v);
     let (result, gpu) = monitor(true, || -> anyhow::Result<(ChimeraV2Model<B>, _)> {
         for u in 0..args.updates {
             anyhow::ensure!(
@@ -594,7 +672,7 @@ fn train_generic<B: AutodiffBackend>(cfg: &ProbeConfig, args: &TrainArgs) -> any
                     &cfg.experimental,
                     prov.as_deref(),
                     wb.as_deref(),
-                    WorldHorizon::Replies,
+                    cache_h,
                     &device,
                 )?;
                 let tg = targets_for::<B>(&train, &idx, b.cands.width, &device);
@@ -712,17 +790,24 @@ fn train_generic<B: AutodiffBackend>(cfg: &ProbeConfig, args: &TrainArgs) -> any
             64,
             &inner,
         )?;
+        let qhit = if e.query_hit.is_empty() {
+            String::new()
+        } else {
+            format!("  query_hit {:.4}", mean(&e.query_hit))
+        };
         println!(
-            "  final tune T{t}: top1 {:.4}  mass {:.4}  ce {:.4}  (chance {:.4})",
+            "  final tune T{t}: top1 {:.4}  mass {:.4}  ce {:.4}{qhit}  (chance {:.4})",
             mean(&e.top1),
             mean(&e.mass),
             mean(&e.ce),
             tune.audit.mean_chance
         );
-        rows.insert(
-            format!("T{t}"),
-            serde_json::json!({"top1": mean(&e.top1), "mass": mean(&e.mass), "ce": mean(&e.ce)}),
-        );
+        let mut row =
+            serde_json::json!({"top1": mean(&e.top1), "mass": mean(&e.mass), "ce": mean(&e.ce)});
+        if !e.query_hit.is_empty() {
+            row["query_hit"] = serde_json::json!(mean(&e.query_hit));
+        }
+        rows.insert(format!("T{t}"), row);
     }
     std::fs::write(
         args.out.join("tune-summary.json"),
@@ -782,13 +867,7 @@ fn eval_generic<B: Backend>(cfg: &ProbeConfig, args: &EvalArgs) -> anyhow::Resul
     let model =
         model_io::load_chimera_v2::<B>(&args.checkpoint, &cfg.model, &cfg.experimental, &device)?;
     let prov = provider(cfg)?;
-    let tmax = args
-        .thoughts
-        .unwrap_or(if matches!(v.info_schedule, InfoSchedule::Progressive) {
-            4
-        } else {
-            1
-        });
+    let tmax = args.thoughts.unwrap_or_else(|| default_thoughts(v));
     let mut budgets = serde_json::Map::new();
     for t in 1..=tmax {
         let e = eval_budget::<B>(
@@ -801,8 +880,13 @@ fn eval_generic<B: Backend>(cfg: &ProbeConfig, args: &EvalArgs) -> anyhow::Resul
             args.batch,
             &device,
         )?;
+        let qhit = if e.query_hit.is_empty() {
+            String::new()
+        } else {
+            format!("  query_hit {:.4}", mean(&e.query_hit))
+        };
         println!(
-            "{} T{t}: top1 {:.4}  mass {:.4}  ce {:.4}  entropy {:.3}  board_runs {}  planner_steps {}  tool_cpu {:.2}s  forward {:.2}s  (chance {:.4})",
+            "{} T{t}: top1 {:.4}  mass {:.4}  ce {:.4}  entropy {:.3}  board_runs {}  planner_steps {}  tool_cpu {:.2}s  forward {:.2}s{qhit}  (chance {:.4})",
             cfg.name,
             mean(&e.top1),
             mean(&e.mass),
@@ -868,6 +952,13 @@ pub struct AnalyzeArgs {
     pub root: Vec<PathBuf>,
     #[arg(long)]
     pub json_out: Option<PathBuf>,
+    /// X2-E3 matched query budget. When set, `--prog` is sequential, `--allinfo`
+    /// is blind, and `--root` is the matched-depth root. Q1 is sequential T_k
+    /// minus root T_k. Q2 is sequential T_k minus blind T_k. Q3 is sequential
+    /// T_k minus T_{k-1} and is reported, not gated. Omit the flag to keep the
+    /// X2-E2 T3/T4 rules.
+    #[arg(long)]
+    pub k: Option<usize>,
 }
 
 struct EvalFile {
@@ -958,10 +1049,169 @@ fn compare(label: &str, metric: &str, a: (&[EvalFile], usize), b: (&[EvalFile], 
     }
 }
 
+/// X2-E3 decision. `--prog` is sequential, `--allinfo` is blind, `--root` is
+/// the matched-depth root. FULL GO requires both Q1 and Q2. Q3 is printed and
+/// stored. Planner stability and query_hit are printed and are not gates.
+fn analyze_selective_queries(
+    k: usize,
+    seq: &[EvalFile],
+    blind: &[EvalFile],
+    root: &[EvalFile],
+    json_out: Option<PathBuf>,
+) -> anyhow::Result<()> {
+    anyhow::ensure!(
+        k >= 2,
+        "--k must be >= 2 so the last-query comparison exists"
+    );
+    anyhow::ensure!(!seq.is_empty(), "sequential evals (--prog) are required");
+    anyhow::ensure!(
+        blind.len() == seq.len(),
+        "blind (--allinfo) and sequential (--prog) need the same number of seeds"
+    );
+    anyhow::ensure!(
+        root.len() == seq.len(),
+        "root and sequential (--prog) need the same number of seeds"
+    );
+    for f in seq.iter().chain(blind).chain(root) {
+        anyhow::ensure!(
+            f.v["ids"] == seq[0].v["ids"] && f.v["data_sha256"] == seq[0].v["data_sha256"],
+            "eval files were not produced on the same data"
+        );
+        anyhow::ensure!(
+            !f.metric(k, "top1").is_empty() && !f.metric(k - 1, "top1").is_empty(),
+            "selective-query analysis needs T{k} and T{} top-1 on every arm",
+            k - 1
+        );
+    }
+    println!(
+        "X2-E3 selective queries  K={k}  chance top-1: {:.4}",
+        seq[0].v["mean_chance"].as_f64().unwrap_or(f64::NAN)
+    );
+    for (name, fs) in [("sequential", seq), ("blind", blind), ("root", root)] {
+        for t in 1..=k {
+            println!(
+                "  {name:<12} T{t}: top1 {:.4}  mass {:.4}  ce {:.4}",
+                mean(&seed_mean(fs, t, "top1")),
+                mean(&seed_mean(fs, t, "mass")),
+                mean(&seed_mean(fs, t, "ce"))
+            );
+        }
+        let qh = seed_mean(fs, k, "query_hit");
+        if !qh.is_empty() {
+            println!(
+                "  {name:<12} T{k} query_hit {:.4} (diagnostic, not a gate)",
+                mean(&qh)
+            );
+        }
+    }
+    let mut cmps = Vec::new();
+    println!("Q1  do the K queries help? (sequential T{k} - root T{k}, top-1)");
+    let c = compare(
+        &format!("sequential T{k} - root T{k}"),
+        "top1",
+        (seq, k),
+        (root, k),
+    );
+    let q1 = c.signal;
+    cmps.push(c);
+    cmps.push(compare(
+        &format!("sequential T{k} - root T{k}"),
+        "mass",
+        (seq, k),
+        (root, k),
+    ));
+    println!("Q2  does conditioning the next query help? (sequential T{k} - blind T{k}, top-1)");
+    let c = compare(
+        &format!("sequential T{k} - blind T{k}"),
+        "top1",
+        (seq, k),
+        (blind, k),
+    );
+    let q2 = c.signal;
+    cmps.push(c);
+    cmps.push(compare(
+        &format!("sequential T{k} - blind T{k}"),
+        "mass",
+        (seq, k),
+        (blind, k),
+    ));
+    println!(
+        "Q3  last query gain (sequential T{k} - T{}, reported, not a gate)",
+        k - 1
+    );
+    cmps.push(compare(
+        &format!("sequential T{k} - T{}", k - 1),
+        "top1",
+        (seq, k),
+        (seq, k - 1),
+    ));
+    let mut stable = true;
+    for f in seq {
+        let rms: Vec<f32> = (1..=k)
+            .filter_map(|t| {
+                f.v["budgets"][format!("T{t}")]["planner"]
+                    .as_array()
+                    .and_then(|a| a.last())
+                    .and_then(|r| r["rms"].as_f64())
+                    .map(|x| x as f32)
+            })
+            .collect();
+        let (lo, hi) = rms
+            .iter()
+            .fold((f32::MAX, f32::MIN), |a, v| (a.0.min(*v), a.1.max(*v)));
+        stable &= rms.iter().all(|v| v.is_finite()) && rms.len() == k && hi / lo.max(1e-9) < 4.0;
+    }
+    let kinds = seq[0].kinds();
+    let (a, b) = (seed_mean(seq, k, "top1"), seed_mean(root, k, "top1"));
+    let mut fam = BTreeMap::new();
+    for kind in kinds.iter().collect::<std::collections::BTreeSet<_>>() {
+        let (x, y): (Vec<f32>, Vec<f32>) = kinds
+            .iter()
+            .enumerate()
+            .filter(|(_, kk)| *kk == kind)
+            .map(|(i, _)| (a[i], b[i]))
+            .unzip();
+        let (m, lo, hi) = paired_bootstrap(&x, &y);
+        println!(
+            "  family {kind:<5} sequential T{k} - root T{k} top1 {m:+.4} [{lo:+.4}, {hi:+.4}]"
+        );
+        fam.insert(kind.clone(), (m, lo, hi));
+    }
+    let outcome = if q1 && q2 {
+        "FULL GO"
+    } else if q1 {
+        "PARTIAL GO - TOOL"
+    } else {
+        "NO-GO"
+    };
+    println!(
+        "planner stable across T1..T{k}: {stable}\nQ1 queries help: {q1}   Q2 conditioning helps: {q2}\nOUTCOME: {outcome}"
+    );
+    if let Some(p) = json_out {
+        std::fs::write(
+            p,
+            serde_json::to_vec_pretty(&serde_json::json!({
+                "protocol": "x2-e3-selective-queries",
+                "k": k,
+                "outcome": outcome,
+                "q1_queries_help": q1,
+                "q2_conditioning_helps": q2,
+                "planner_stable": stable,
+                "comparisons": cmps,
+                "families": fam,
+            }))?,
+        )?;
+    }
+    Ok(())
+}
+
 fn run_analyze(args: AnalyzeArgs) -> anyhow::Result<()> {
     let prog = load_all(&args.prog)?;
     let all = load_all(&args.allinfo)?;
     let root = load_all(&args.root)?;
+    if let Some(k) = args.k {
+        return analyze_selective_queries(k, &prog, &all, &root, args.json_out);
+    }
     anyhow::ensure!(
         all.is_empty() || all.len() == prog.len(),
         "allinfo and prog need the same number of seeds"

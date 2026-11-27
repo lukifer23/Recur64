@@ -137,6 +137,46 @@ no-history fixtures (all primary V2 data) are therefore exact.
 used with one planner step), `root_only` (tools never visible). All three construct the same
 modules, so trainable parameter counts are identical.
 
+## Selective queries (X2-E3)
+
+Two further schedules, `blind_queries` and `sequential_queries`, plus `query_k`.
+Omitted `query_k` is 0, which is the dump protocol above. A nonzero `query_k` on
+`progressive` or `all_at_once` is refused. `root_only` may set `query_k = K` to
+run K planner steps with no successor observations.
+
+`K` is the query budget and the planner depth for every arm.
+
+| arm | what thought `t` sees |
+|---|---|
+| root, `query_k = K` | root facts and candidate tokens only, for `t` steps |
+| blind | one hard top-K of successor boards, chosen from candidate tokens before any successor is shown or any planner step runs. The same K stay visible at every thought |
+| sequential | at step 1, one successor chosen from candidate tokens. At step `s > 1`, one new successor chosen from candidate tokens plus planner context that has seen only the successors revealed on earlier steps. Reveals = min(`t`, K), without replacement |
+
+The blind score is `Linear(candidate token)`. The later sequential score is
+`Linear([candidate token, ctx])`, where `ctx` is the same context attention the
+policy uses over planner state. Step 1 of sequential uses the blind score, so
+it cannot depend on a successor. The correct-move label does not supervise the
+selector.
+
+The forward choice is hard top-K. Higher logit wins; equal logits take the
+lower index; padding is excluded by the legal mask. The training estimator is
+straight-through: `gate = hard + (softmax - detach(softmax))`. `p - detach(p)`
+is exact 0, so the forward gate is the hard mask bit for bit, and the backward
+pass follows softmax. Unselected successor tokens are multiplied by that exact
+0 before planner cross-attention and before the policy MLP. Their attention
+keys are masked as well (`1` = real key). A gradient into the score of a move
+that was not selected is the estimator. It is not a forward view of that board.
+
+Reply tokens are not built. The training cache and the live eval horizon are
+Successor, so the packed mate-count byte does not enter the training tensors.
+`expose_next_mate_counts` stays false.
+
+The world model still expands every legal successor, and the encoder still runs
+on the full buffer. `successor_encodes` counts that buffer. It is not a
+measurement of query cost, and a wall-clock comparison is not a claim that
+only K boards were computed. The two query linears exist on the dump schedules
+too, and those schedules do not read them, so the parameter counts stay equal.
+
 SuccessorToken: per-square `Linear(13 -> 48)` on the one-hot placement + learned square
 embedding, flatten (64 x 48), `Linear -> 192`, plus a `Linear(13 -> 192)` of the exact global
 flags. ReplySummaryToken: each reply becomes a token by `Linear(20 -> 128)` + a candidate-conditioned

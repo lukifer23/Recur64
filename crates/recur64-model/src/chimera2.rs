@@ -112,6 +112,12 @@ pub struct ChimeraV2Output<B: Backend> {
     pub readouts: Vec<Readout<B>>,
     pub diag: Vec<PlannerDiag<B>>,
     pub counts: ComputeCounts,
+    /// `[b, query_k]` selected candidate indices as f32, `-1` when that slot was
+    /// not filled. `None` on the dump schedules.
+    pub query_index: Option<Tensor<B, 2>>,
+    /// Scores of the last selection, `[b, W]`, before the hard pick. `None` on
+    /// the dump schedules. Tests use these values, not the argmax alone.
+    pub query_logits: Option<Tensor<B, 2>>,
 }
 
 /// Masked multi-head attention with independent query / source / output widths.
@@ -196,6 +202,65 @@ fn mean_abs3<B: Backend>(x: Tensor<B, 3>) -> Tensor<B, 1> {
     flat.mean_dim(1).squeeze_dim::<1>(1)
 }
 
+/// Hard top-k over legal, unblocked candidates.
+///
+/// Higher logit wins. Equal logits take the lower index. Padding is never
+/// selected: eligibility is the legal mask, not the size of the logit.
+/// Unused slots are `-1`. The returned mask is 0/1 and has one 1 per pick
+/// that found a candidate.
+fn hard_select(
+    logits: &[f32],
+    legal: &[f32],
+    blocked: &[f32],
+    b: usize,
+    w: usize,
+    k: usize,
+) -> (Vec<f32>, Vec<f32>) {
+    assert_eq!(logits.len(), b * w);
+    assert_eq!(legal.len(), b * w);
+    assert_eq!(blocked.len(), b * w);
+    let mut mask = vec![0.0f32; b * w];
+    let mut index = vec![-1.0f32; b * k.max(1)];
+    if k == 0 {
+        return (mask, index);
+    }
+    for row in 0..b {
+        let mut order: Vec<usize> = (0..w)
+            .filter(|&i| {
+                let p = row * w + i;
+                legal[p] > 0.5 && blocked[p] < 0.5 && logits[p].is_finite()
+            })
+            .collect();
+        order.sort_by(|&i, &j| {
+            let li = logits[row * w + i];
+            let lj = logits[row * w + j];
+            lj.total_cmp(&li).then(i.cmp(&j))
+        });
+        for (rank, &i) in order.iter().take(k).enumerate() {
+            mask[row * w + i] = 1.0;
+            index[row * k + rank] = i as f32;
+        }
+    }
+    (mask, index)
+}
+
+/// Straight-through gate. The forward value is `hard` bit for bit, because
+/// `p - detach(p)` is exact 0 for a finite softmax row. The backward pass
+/// follows softmax. Unselected entries are exact 0, so a later multiply
+/// cannot leak those successor features into the forward.
+fn straight_through<B: Backend>(
+    logits: Tensor<B, 2>,
+    allow: Tensor<B, 2>,
+    hard: Tensor<B, 2>,
+) -> Tensor<B, 2> {
+    let eligible = allow.clone().greater_elem(0.5);
+    let masked = logits.mask_fill(eligible.bool_not(), -1.0e9);
+    let row_ok = allow.max_dim(1).greater_elem(0.5).float();
+    let probs = activation::softmax(masked, 1) * row_ok;
+    let detached = probs.clone().detach();
+    hard + (probs - detached)
+}
+
 /// The Chimera V2 model.
 #[derive(Module, Debug)]
 pub struct ChimeraV2Model<B: Backend> {
@@ -253,6 +318,12 @@ pub struct ChimeraV2Model<B: Backend> {
     pol2: Linear<B>,
     shortcut: Linear<B>,
     wdl: Linear<B>,
+    /// X2-E3 selector. Present on every schedule so parameter counts match.
+    /// Dump schedules do not read these layers.
+    /// `query_score`: candidate token -> one score (blind, and sequential step 1).
+    /// `query_ctx`: concat(candidate token, context) -> one score (sequential step > 1).
+    query_score: Linear<B>,
+    query_ctx: Linear<B>,
 
     cfg: ModelConfig,
     exp: ExperimentalConfig,
@@ -336,6 +407,8 @@ impl<B: Backend> ChimeraV2Model<B> {
                 .with_bias(true)
                 .with_initializer(Initializer::Zeros)
                 .init(device),
+            query_score: lin(c, 1),
+            query_ctx: lin(2 * c, 1),
             cfg,
             exp,
             board_runs: Arc::new(AtomicUsize::new(0)),
@@ -451,6 +524,10 @@ impl<B: Backend> ChimeraV2Model<B> {
                     + self.shortcut.num_params(),
             ),
             ("WDL head", self.wdl.num_params()),
+            (
+                "query selector",
+                self.query_score.num_params() + self.query_ctx.num_params(),
+            ),
         ]
     }
 
@@ -585,6 +662,7 @@ impl<B: Backend> ChimeraV2Model<B> {
         cand: &Tensor<B, 3>,
         cand_mask: &Tensor<B, 2>,
         succ: Option<&Tensor<B, 3>>,
+        succ_mask: Option<&Tensor<B, 2>>,
         reply: Option<&Tensor<B, 3>>,
     ) -> (Tensor<B, 3>, PlannerDiag<B>) {
         let [b, k, p] = z.dims();
@@ -601,7 +679,10 @@ impl<B: Backend> ChimeraV2Model<B> {
         let dm = self
             .x_cand
             .forward(q.clone(), cand.clone(), Some(cand_mask));
-        let ds = succ.map(|s| self.x_succ.forward(q.clone(), s.clone(), Some(cand_mask)));
+        let ds = succ.map(|s| {
+            let km = succ_mask.unwrap_or(cand_mask);
+            self.x_succ.forward(q.clone(), s.clone(), Some(km))
+        });
         let dr = reply.map(|r| self.x_reply.forward(q.clone(), r.clone(), Some(cand_mask)));
         let mut sum = q + db.clone() + dm.clone();
         if let Some(s) = &ds {
@@ -719,6 +800,9 @@ impl<B: Backend> ChimeraV2Model<B> {
         let max_t = self.exp.v2.max_thoughts;
         assert!(t >= 1 && t <= max_t, "thoughts {t} outside 1..={max_t}");
         let sched: InfoSchedule = self.exp.v2.info_schedule;
+        if sched.is_selective_query() {
+            return self.forward_queries(input, cands, t, opts);
+        }
         let mut counts = ComputeCounts::default();
 
         // (1) board, ONCE.
@@ -785,7 +869,7 @@ impl<B: Backend> ChimeraV2Model<B> {
                 .replies_visible(step)
                 .then_some(())
                 .and(reply.as_ref());
-            let (zn, dg) = self.planner_step(z, step, &board, &cand, &cand_mask, sv, rv);
+            let (zn, dg) = self.planner_step(z, step, &board, &cand, &cand_mask, sv, None, rv);
             z = zn;
             counts.planner_steps += 1;
             diag.push(dg);
@@ -805,6 +889,261 @@ impl<B: Backend> ChimeraV2Model<B> {
             readouts,
             diag,
             counts,
+            query_index: None,
+            query_logits: None,
         }
+    }
+
+    fn candidate_scores(&self, cand: &Tensor<B, 3>) -> Tensor<B, 2> {
+        linear_rows(&self.query_score, cand.clone()).squeeze_dim::<2>(2)
+    }
+
+    /// Sequential steps after the first. Context attention reads planner state
+    /// that has seen only the successors already revealed.
+    fn context_scores(&self, cand: &Tensor<B, 3>, z: &Tensor<B, 3>) -> Tensor<B, 2> {
+        let ctx = self.ctx_attn.forward(cand.clone(), z.clone(), None);
+        linear_rows(&self.query_ctx, Tensor::cat(vec![cand.clone(), ctx], 2)).squeeze_dim::<2>(2)
+    }
+
+    /// One hard pick, then add those successor tokens into `succ_vis` through
+    /// the straight-through gate. `blocked` is the set already chosen.
+    #[allow(clippy::too_many_arguments)]
+    fn apply_picks(
+        &self,
+        logits: Tensor<B, 2>,
+        legal_cpu: &[f32],
+        blocked: &[f32],
+        n_pick: usize,
+        slot0: usize,
+        kq: usize,
+        chosen: &mut [f32],
+        slots: &mut [f32],
+        last_logits: &mut Option<Tensor<B, 2>>,
+        succ_vis: &mut Tensor<B, 3>,
+        succ_all: &Tensor<B, 3>,
+    ) {
+        let [b, w] = logits.dims();
+        let device = logits.device();
+        let raw: Vec<f32> = logits
+            .clone()
+            .detach()
+            .into_data()
+            .to_vec()
+            .expect("selection logits");
+        let (hard_cpu, idx) = hard_select(&raw, legal_cpu, blocked, b, w, n_pick);
+        *last_logits = Some(logits.clone());
+        for row in 0..b {
+            for rank in 0..n_pick {
+                let v = idx[row * n_pick + rank];
+                if v >= 0.0 {
+                    slots[row * kq + slot0 + rank] = v;
+                }
+            }
+        }
+        let allow_cpu: Vec<f32> = legal_cpu
+            .iter()
+            .zip(blocked)
+            .map(
+                |(legal, blk)| {
+                    if *legal > 0.5 && *blk < 0.5 { 1.0 } else { 0.0 }
+                },
+            )
+            .collect();
+        let allow = Tensor::<B, 2>::from_data(TensorData::new(allow_cpu, [b, w]), &device);
+        let hard = Tensor::<B, 2>::from_data(TensorData::new(hard_cpu.clone(), [b, w]), &device);
+        let gate = straight_through(logits, allow, hard);
+        *succ_vis = succ_vis.clone() + succ_all.clone() * gate.unsqueeze_dim::<3>(2);
+        for (slot, picked) in chosen.iter_mut().zip(&hard_cpu) {
+            if *picked > 0.5 {
+                *slot = 1.0;
+            }
+        }
+    }
+
+    /// X2-E3. The world model encodes every successor. Unselected tokens are
+    /// exact zeros in the planner and in the policy MLP, and their attention
+    /// keys are masked. Reply tokens are not built. This is an information
+    /// protocol: `successor_encodes` counts the full buffer, not K.
+    fn forward_queries(
+        &self,
+        input: &ChimeraV2Input<B>,
+        cands: &CandidateTensors<B>,
+        t: usize,
+        opts: V2Options,
+    ) -> ChimeraV2Output<B> {
+        let sched = self.exp.v2.info_schedule;
+        let kq = self.exp.v2.query_k;
+        assert!(
+            sched.is_selective_query(),
+            "forward_queries is the selective-query protocol"
+        );
+        assert!(kq >= 1, "selective queries require query_k >= 1");
+        let mut counts = ComputeCounts::default();
+        let runs_before = self.board_runs.load(Ordering::SeqCst);
+        let board = self.encode_board(input.board.clone(), input.visual.clone());
+        counts.board_encoder_runs = self.board_runs.load(Ordering::SeqCst) - runs_before;
+        let cand = self.candidate_tokens(&board, cands, &input.cand_facts);
+        let cand_mask = cands.mask.clone().float();
+        let [b, w, _] = cand.dims();
+        let world = input
+            .world
+            .as_ref()
+            .expect("selective queries need successor tensors");
+        assert!(
+            world.horizon >= 2,
+            "selective queries need successor information but the world model was computed at horizon {}",
+            world.horizon
+        );
+        counts.successor_encodes = b * w;
+        counts.reply_set_encodes = 0;
+        let succ_all = self.successor_tokens(&cand, world);
+        let device = cand.device();
+        let legal_cpu: Vec<f32> = cand_mask.clone().into_data().to_vec().expect("legal mask");
+
+        let d = board.dims()[2];
+        let board_pool = board.clone().mean_dim(1).squeeze_dim::<2>(1);
+        let pdim = self.exp.v2.planner_dim;
+        let kws = self.exp.v2.workspace_tokens;
+        let z0 = self
+            .ws_emb
+            .val()
+            .reshape([1, kws, pdim])
+            .expand([b, kws, pdim])
+            + linear_rows(&self.ws_init, board_pool.clone().reshape([b, 1, d]))
+                .expand([b, kws, pdim]);
+        let mut z = self.z_init_norm.forward(z0);
+
+        let blind = matches!(sched, InfoSchedule::BlindQueries);
+        let mut chosen = vec![0.0f32; b * w];
+        let mut slots = vec![-1.0f32; b * kq];
+        let mut last_logits: Option<Tensor<B, 2>> = None;
+        let mut succ_vis = Tensor::<B, 3>::zeros(succ_all.dims(), &device);
+        if blind {
+            let logits = self.candidate_scores(&cand);
+            let blocked = vec![0.0f32; b * w];
+            self.apply_picks(
+                logits,
+                &legal_cpu,
+                &blocked,
+                kq,
+                0,
+                kq,
+                &mut chosen,
+                &mut slots,
+                &mut last_logits,
+                &mut succ_vis,
+                &succ_all,
+            );
+        }
+
+        let mut readouts = Vec::new();
+        let mut diag = Vec::new();
+        for step in 1..=t {
+            if !blind && step <= kq {
+                let logits = if step == 1 {
+                    self.candidate_scores(&cand)
+                } else {
+                    self.context_scores(&cand, &z)
+                };
+                let blocked = chosen.clone();
+                self.apply_picks(
+                    logits,
+                    &legal_cpu,
+                    &blocked,
+                    1,
+                    step - 1,
+                    kq,
+                    &mut chosen,
+                    &mut slots,
+                    &mut last_logits,
+                    &mut succ_vis,
+                    &succ_all,
+                );
+            }
+            let key_cpu: Vec<f32> = legal_cpu
+                .iter()
+                .zip(&chosen)
+                .map(|(legal, pick)| {
+                    if *legal > 0.5 && *pick > 0.5 {
+                        1.0
+                    } else {
+                        0.0
+                    }
+                })
+                .collect();
+            let key_mask = Tensor::<B, 2>::from_data(TensorData::new(key_cpu, [b, w]), &device);
+            let (zn, dg) = self.planner_step(
+                z,
+                step,
+                &board,
+                &cand,
+                &cand_mask,
+                Some(&succ_vis),
+                Some(&key_mask),
+                None,
+            );
+            z = zn;
+            counts.planner_steps += 1;
+            diag.push(dg);
+            if opts.all_readouts || step == t {
+                readouts.push(self.readout(
+                    &cand,
+                    Some(&succ_vis),
+                    None,
+                    &z,
+                    &board_pool,
+                    cands,
+                    &input.cand_facts,
+                ));
+            }
+        }
+        let query_index = Tensor::<B, 2>::from_data(TensorData::new(slots, [b, kq]), &device);
+        ChimeraV2Output {
+            readouts,
+            diag,
+            counts,
+            query_index: Some(query_index),
+            query_logits: last_logits,
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::hard_select;
+
+    #[test]
+    fn hard_select_tie_breaks_to_the_lower_index_and_never_picks_padding() {
+        // Padding carries the largest logit and must lose. The 0.2 tie goes to
+        // index 0, after the unique best legal logit at index 2.
+        let (mask, idx) = hard_select(
+            &[0.2, 0.2, 0.9, 5.0],
+            &[1.0, 1.0, 1.0, 0.0],
+            &[0.0; 4],
+            1,
+            4,
+            2,
+        );
+        assert_eq!(idx, vec![2.0, 0.0]);
+        assert_eq!(mask, vec![1.0, 0.0, 1.0, 0.0]);
+
+        let (mask, idx) = hard_select(&[1.0, -3.0], &[1.0, 0.0], &[0.0, 0.0], 1, 2, 2);
+        assert_eq!(
+            idx,
+            vec![0.0, -1.0],
+            "k larger than the legal count leaves -1"
+        );
+        assert_eq!(mask, vec![1.0, 0.0]);
+
+        let (mask, idx) = hard_select(
+            &[0.1, 0.9, 0.8],
+            &[1.0, 1.0, 1.0],
+            &[0.0, 1.0, 0.0],
+            1,
+            3,
+            1,
+        );
+        assert_eq!(idx, vec![2.0], "a blocked candidate is not selected again");
+        assert_eq!(mask, vec![0.0, 0.0, 1.0]);
     }
 }

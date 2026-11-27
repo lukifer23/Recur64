@@ -5,12 +5,15 @@
 
 use burn::prelude::*;
 
+use burn::tensor::TensorData;
 use recur64_compute::NativeWorldModel;
 use recur64_coproc::ComputeProviderKind;
 use recur64_coproc::world::WorldHorizon;
 use recur64_coproc::world::{REPLY_BYTES, SUCC_BYTES, reply_offset, succ_offset, world_output_len};
 use recur64_core::{GameState, StandardMove};
-use recur64_model::chimera2::{ChimeraV2Model, REPLY_FEAT_DIM, REPLY_NEXT_MATE_INDEX, V2Options};
+use recur64_model::chimera2::{
+    ChimeraV2Model, ChimeraV2Output, REPLY_FEAT_DIM, REPLY_NEXT_MATE_INDEX, V2Options, WorldTensors,
+};
 use recur64_model::config::ModelConfig;
 use recur64_model::experimental::{
     Architecture, CandidateFactsConfig, CandidateFactsProviderKind, ChimeraV2Config,
@@ -56,6 +59,7 @@ fn exp(schedule: InfoSchedule) -> ExperimentalConfig {
         r_cap: 12,
         expose_next_mate_counts: true,
         fact_shortcut: false,
+        query_k: 0,
     };
     e.candidate_facts = CandidateFactsConfig {
         provider: CandidateFactsProviderKind::NativeV1,
@@ -1216,4 +1220,349 @@ fn first_krk_with_a_mating_reply() -> GameState {
         }
     }
     panic!("KRK scan found no next-player mate count");
+}
+
+fn exp_k(schedule: InfoSchedule, k: usize) -> ExperimentalConfig {
+    let mut e = exp(schedule);
+    e.v2.query_k = k;
+    e
+}
+
+fn query_pair(out: &ChimeraV2Output<EvalB>) -> (Vec<f32>, Vec<f32>) {
+    let idx = out
+        .query_index
+        .clone()
+        .expect("query index")
+        .into_data()
+        .to_vec()
+        .unwrap();
+    let scores = out
+        .query_logits
+        .clone()
+        .expect("query logits")
+        .into_data()
+        .to_vec()
+        .unwrap();
+    (idx, scores)
+}
+
+fn max_abs(a: &[f32], b: &[f32]) -> f32 {
+    assert_eq!(a.len(), b.len());
+    a.iter()
+        .zip(b)
+        .map(|(x, y)| (x - y).abs())
+        .fold(0.0f32, f32::max)
+}
+
+fn picks(idx: &[f32], row: usize, k: usize) -> Vec<usize> {
+    idx[row * k..(row + 1) * k]
+        .iter()
+        .filter_map(|v| if *v < 0.0 { None } else { Some(*v as usize) })
+        .collect()
+}
+
+fn legal_f(batch: &recur64_runtime::v2_inputs::V2Batch<EvalB>) -> Vec<f32> {
+    batch
+        .cands
+        .mask
+        .clone()
+        .float()
+        .into_data()
+        .to_vec()
+        .unwrap()
+}
+
+fn corrupt_successor(world: &mut WorldTensors<EvalB>, row: usize, cand: usize, value: f32) {
+    let dev = world.succ_board.device();
+    let dims = world.succ_board.dims();
+    let [_, w, sq, codes] = dims;
+    let mut data = world
+        .succ_board
+        .clone()
+        .into_data()
+        .to_vec::<f32>()
+        .unwrap();
+    let start = ((row * w + cand) * sq) * codes;
+    for v in &mut data[start..start + sq * codes] {
+        *v = value;
+    }
+    world.succ_board = Tensor::<EvalB, 4>::from_data(TensorData::new(data, dims), &dev);
+    let fdims = world.succ_flags.dims();
+    let fd = fdims[2];
+    let mut flags = world
+        .succ_flags
+        .clone()
+        .into_data()
+        .to_vec::<f32>()
+        .unwrap();
+    let fs = (row * w + cand) * fd;
+    for v in &mut flags[fs..fs + fd] {
+        *v = value;
+    }
+    world.succ_flags = Tensor::<EvalB, 3>::from_data(TensorData::new(flags, fdims), &dev);
+}
+
+fn query_batch<B: Backend>(
+    e: &ExperimentalConfig,
+    horizon: WorldHorizon,
+    device: &B::Device,
+) -> recur64_runtime::v2_inputs::V2Batch<B> {
+    build_v2_batch::<B>(
+        &positions(),
+        e,
+        Some(&NativeWorldModel),
+        None,
+        horizon,
+        device,
+    )
+    .unwrap()
+}
+
+#[test]
+fn query_k_rules_match_the_schedule() {
+    let mut dump = exp(InfoSchedule::Progressive);
+    dump.v2.query_k = 2;
+    assert!(
+        dump.validate(32).is_err(),
+        "a dump schedule must refuse query_k"
+    );
+    let mut seq = exp(InfoSchedule::SequentialQueries);
+    assert!(
+        seq.validate(32).is_err(),
+        "sequential queries require query_k"
+    );
+    seq.v2.query_k = 2;
+    assert!(seq.validate(32).is_ok());
+    let mut blind = exp(InfoSchedule::BlindQueries);
+    blind.v2.query_k = 2;
+    assert!(blind.validate(32).is_ok());
+    let mut root = exp(InfoSchedule::RootOnly);
+    root.v2.query_k = 2;
+    assert!(root.validate(32).is_ok());
+    root.v2.query_k = 0;
+    assert!(root.validate(32).is_ok());
+}
+
+#[test]
+fn selective_query_schedules_share_the_dump_parameter_count() {
+    let device = Default::default();
+    let mut counts = Vec::new();
+    for schedule in [
+        InfoSchedule::Progressive,
+        InfoSchedule::AllAtOnce,
+        InfoSchedule::RootOnly,
+        InfoSchedule::BlindQueries,
+        InfoSchedule::SequentialQueries,
+    ] {
+        let e = if schedule.is_selective_query() {
+            exp_k(schedule, 2)
+        } else {
+            exp(schedule)
+        };
+        let model = ChimeraV2Model::<EvalB>::new(tiny_cfg(), e, &device);
+        let sum: usize = model.param_breakdown().iter().map(|(_, n)| *n).sum();
+        assert_eq!(sum, model.num_params(), "{schedule:?} breakdown");
+        counts.push(model.num_params());
+    }
+    assert!(counts.iter().all(|n| *n == counts[0]), "{counts:?}");
+}
+
+#[test]
+fn dump_schedules_do_not_emit_a_query_decision() {
+    let device = Default::default();
+    let e = exp(InfoSchedule::Progressive);
+    let model = ChimeraV2Model::<EvalB>::new(tiny_cfg(), e.clone(), &device);
+    let batch = query_batch(&e, WorldHorizon::Replies, &device);
+    let out = model.forward(&batch.input, &batch.cands, 2, V2Options::default());
+    assert!(out.query_index.is_none());
+    assert!(out.query_logits.is_none());
+}
+
+#[test]
+fn blind_queries_ignore_successor_content_and_do_not_grow() {
+    let device = Default::default();
+    let e = exp_k(InfoSchedule::BlindQueries, 2);
+    let model = ChimeraV2Model::<EvalB>::new(tiny_cfg(), e.clone(), &device);
+    let clean = query_batch(&e, WorldHorizon::Replies, &device);
+    let t1 = model.forward(&clean.input, &clean.cands, 1, V2Options::default());
+    let t2 = model.forward(&clean.input, &clean.cands, 2, V2Options::default());
+    assert_eq!(t2.counts.reply_set_encodes, 0);
+    assert_eq!(
+        t2.counts.successor_encodes,
+        positions().len() * e.v2.w_cap,
+        "the world model encodes the full successor buffer, not K"
+    );
+    let (i1, s1) = query_pair(&t1);
+    let (i2, s2) = query_pair(&t2);
+    assert_eq!(i1, i2, "blind selection does not depend on planner depth");
+    assert!(max_abs(&s1, &s2) < 1e-5);
+    let legal = legal_f(&clean);
+    let w = clean.cands.width;
+    for row in 0..positions().len() {
+        let sel = picks(&i2, row, 2);
+        assert_eq!(sel.len(), 2, "row {row} should reveal min(K, n_legal)");
+        assert_ne!(sel[0], sel[1]);
+        assert!(legal[row * w + sel[0]] > 0.5 && legal[row * w + sel[1]] > 0.5);
+    }
+    let mut dirty = query_batch(&e, WorldHorizon::Replies, &device);
+    let world = dirty.input.world.as_mut().unwrap();
+    let dims = world.succ_board.dims();
+    let dev = world.succ_board.device();
+    world.succ_board = Tensor::<EvalB, 4>::from_data(
+        TensorData::new(vec![6.0f32; dims.iter().copied().product()], dims),
+        &dev,
+    );
+    let fdims = world.succ_flags.dims();
+    world.succ_flags = Tensor::<EvalB, 3>::from_data(
+        TensorData::new(vec![6.0f32; fdims.iter().copied().product()], fdims),
+        &dev,
+    );
+    world.reply_feats = world.reply_feats.clone().ones_like().mul_scalar(6.0);
+    let out = model.forward(&dirty.input, &dirty.cands, 2, V2Options::default());
+    let (idx, scores) = query_pair(&out);
+    assert_eq!(
+        idx, i2,
+        "blind indices changed when successor content changed"
+    );
+    assert!(
+        max_abs(&scores, &s2) < 1e-5,
+        "blind scores changed by {}",
+        max_abs(&scores, &s2)
+    );
+    let policy_delta = max_abs(&logits(&t2, 0), &logits(&out, 0));
+    assert!(
+        policy_delta > 1e-3,
+        "selected successor content did not reach the policy ({policy_delta})"
+    );
+}
+
+#[test]
+fn sequential_queries_condition_only_on_revealed_successors() {
+    let device = Default::default();
+    let e = exp_k(InfoSchedule::SequentialQueries, 2);
+    let model = ChimeraV2Model::<EvalB>::new(tiny_cfg(), e.clone(), &device);
+    let replies = query_batch(&e, WorldHorizon::Replies, &device);
+    let succ_only = query_batch(&e, WorldHorizon::Successor, &device);
+    let with_replies = model.forward(&replies.input, &replies.cands, 2, V2Options::default());
+    let no_replies = model.forward(&succ_only.input, &succ_only.cands, 2, V2Options::default());
+    assert_eq!(with_replies.counts.reply_set_encodes, 0);
+    assert_eq!(no_replies.counts.reply_set_encodes, 0);
+    assert_eq!(
+        with_replies.counts.successor_encodes,
+        positions().len() * e.v2.w_cap
+    );
+    let (idx_r, scores_r) = query_pair(&with_replies);
+    let (idx_s, scores_s) = query_pair(&no_replies);
+    assert_eq!(idx_r, idx_s);
+    assert!(
+        max_abs(&scores_r, &scores_s) < 1e-5,
+        "reply bytes moved sequential scores by {}",
+        max_abs(&scores_r, &scores_s)
+    );
+    assert!(max_abs(&logits(&with_replies, 0), &logits(&no_replies, 0)) < 1e-5);
+
+    let t1 = model.forward(&replies.input, &replies.cands, 1, V2Options::default());
+    let (idx1, _) = query_pair(&t1);
+    let legal = legal_f(&replies);
+    let w = replies.cands.width;
+    for row in 0..positions().len() {
+        let early = picks(&idx1, row, 2);
+        let late = picks(&idx_r, row, 2);
+        assert_eq!(early.len(), 1, "t=1 reveals one successor");
+        assert_eq!(late.len(), 2, "t=2 reveals two successors");
+        assert_eq!(early[0], late[0], "the first reveal is kept");
+        assert_ne!(late[0], late[1], "reveals are without replacement");
+        assert!(legal[row * w + late[0]] > 0.5 && legal[row * w + late[1]] > 0.5);
+    }
+
+    let sel = picks(&idx_r, 0, 2);
+    let other = (0..w)
+        .find(|&i| legal[i] > 0.5 && !sel.contains(&i))
+        .expect("an unselected legal move");
+    let mut untouched = query_batch(&e, WorldHorizon::Successor, &device);
+    corrupt_successor(untouched.input.world.as_mut().unwrap(), 0, other, 8.0);
+    let held = model.forward(&untouched.input, &untouched.cands, 2, V2Options::default());
+    let (idx_u, scores_u) = query_pair(&held);
+    assert_eq!(idx_u, idx_s, "an unselected board changed the query");
+    assert!(
+        max_abs(&scores_u, &scores_s) < 1e-5,
+        "an unselected board moved step-2 scores by {}",
+        max_abs(&scores_u, &scores_s)
+    );
+    assert!(
+        max_abs(&logits(&held, 0), &logits(&no_replies, 0)) < 1e-5,
+        "an unselected board moved the policy"
+    );
+
+    let mut touched = query_batch(&e, WorldHorizon::Successor, &device);
+    corrupt_successor(touched.input.world.as_mut().unwrap(), 0, sel[0], 8.0);
+    let moved = model.forward(&touched.input, &touched.cands, 2, V2Options::default());
+    let (idx_m, scores_m) = query_pair(&moved);
+    assert_eq!(
+        picks(&idx_m, 0, 2)[0],
+        sel[0],
+        "step 1 changed when only a successor board changed"
+    );
+    let delta = max_abs(&scores_m, &scores_s);
+    assert!(
+        delta > 1e-3,
+        "the revealed successor did not move step-2 scores ({delta})"
+    );
+}
+
+#[test]
+fn matched_depth_root_still_sees_no_tools() {
+    let device = Default::default();
+    let e = exp_k(InfoSchedule::RootOnly, 2);
+    let model = ChimeraV2Model::<EvalB>::new(tiny_cfg(), e.clone(), &device);
+    let batch =
+        build_v2_batch::<EvalB>(&positions(), &e, None, None, WorldHorizon::Root, &device).unwrap();
+    assert!(batch.input.world.is_none());
+    let out = model.forward(&batch.input, &batch.cands, 2, V2Options::default());
+    assert_eq!(out.counts.successor_encodes, 0);
+    assert_eq!(out.counts.reply_set_encodes, 0);
+    assert_eq!(out.counts.planner_steps, 2);
+    assert!(out.query_index.is_none());
+    assert!(logits(&out, 0).iter().all(|v| v.is_finite()));
+}
+
+#[test]
+fn sequential_straight_through_backward_stays_finite() {
+    big_stack(sequential_backward_body);
+}
+
+fn sequential_backward_body() {
+    use burn::optim::{GradientsParams, Optimizer};
+    use recur64_model::loss::{Targets, readout_loss};
+    let device = Default::default();
+    let e = exp_k(InfoSchedule::SequentialQueries, 2);
+    let mut model = ChimeraV2Model::<TrainB>::new(tiny_cfg(), e.clone(), &device);
+    let mut optim = recur64_model::train::adamw::<TrainB, _>();
+    let batch = build_v2_batch::<TrainB>(
+        &positions(),
+        &e,
+        Some(&NativeWorldModel),
+        None,
+        WorldHorizon::Successor,
+        &device,
+    )
+    .unwrap();
+    let mask = batch.cands.mask.clone().float();
+    let denom = mask.clone().sum_dim(1).clamp_min(1.0);
+    let targets = Targets {
+        policy_target: mask / denom,
+        wdl_target: Tensor::<TrainB, 1, Int>::zeros([positions().len()], &device),
+        wdl_mask: None,
+    };
+    let out = model.forward(&batch.input, &batch.cands, 2, V2Options::default());
+    assert_eq!(out.counts.reply_set_encodes, 0);
+    let loss = readout_loss(&out.readouts[0], &targets);
+    let value: f32 = loss.clone().into_scalar().elem();
+    assert!(value.is_finite(), "non-finite query loss {value}");
+    let grads = GradientsParams::from_grads(loss.backward(), &model);
+    model = optim.step(1e-3, model, grads);
+    let out = model.forward(&batch.input, &batch.cands, 2, V2Options::default());
+    let loss = readout_loss(&out.readouts[0], &targets);
+    let value: f32 = loss.into_scalar().elem();
+    assert!(value.is_finite(), "non-finite loss after one step {value}");
 }

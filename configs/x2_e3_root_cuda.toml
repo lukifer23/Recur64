@@ -1,0 +1,51 @@
+# X2-E3 arm A. Matched depth K=2, no successor observations.
+# Same geometry as the X2-E2 root control. query_k is the planner depth.
+# Visual fusion is off. History contract: fresh_no_history_v1.
+
+name = "x2_e3_root_cuda"
+device = "cuda"
+precision = "fp32"
+recurrence = [1]
+deep_supervision = false
+batch_size = 16
+seed = 1
+
+[model]
+width = 512
+heads = 8
+ffn = 768
+input_blocks = 2
+core_blocks = 4
+output_blocks = 0
+squares = 64
+in_features = 119
+policy_dim = 128
+wdl_classes = 3
+promo_codes = 5
+rms_eps = 1e-5
+
+[experimental]
+architecture = "chimera_v2"
+
+[experimental.v2]
+info_schedule = "root_only"
+query_k = 2
+world_provider = "native_v1"
+w_cap = 64
+r_cap = 16
+expose_next_mate_counts = false
+
+[experimental.candidate_facts]
+provider = "native_v1"
+enabled = true
+
+[experimental.visual]
+provider = "render_v1"
+enabled = false
+resolution = 64
+channels = 48
+blocks = 3
+
+[experimental.retrieval]
+provider = "none"
+memory_tokens = 0

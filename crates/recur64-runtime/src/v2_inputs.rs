@@ -487,6 +487,10 @@ pub fn horizon_for_budget(
             2 => WorldHorizon::Successor,
             _ => WorldHorizon::Replies,
         }),
+        // Selective queries read successor boards and never reply records.
+        // The world model still expands every legal successor; the planner
+        // mask is applied later and is not a cheaper horizon.
+        S::BlindQueries | S::SequentialQueries => Some(WorldHorizon::Successor),
     }
 }
 
@@ -507,6 +511,12 @@ mod tests {
         );
         assert_eq!(table(InfoSchedule::AllAtOnce), [R; 8].map(Some));
         assert_eq!(table(InfoSchedule::RootOnly), [None; 8]);
+        assert_eq!(table(InfoSchedule::BlindQueries), [S; 8].map(Some));
+        assert_eq!(table(InfoSchedule::SequentialQueries), [S; 8].map(Some));
+        assert_eq!(
+            required_world_horizon(InfoSchedule::SequentialQueries, 0),
+            Some(S)
+        );
         // T=0 is treated like T=1 (never deeper than the first thought).
         assert_eq!(
             required_world_horizon(InfoSchedule::Progressive, 0),

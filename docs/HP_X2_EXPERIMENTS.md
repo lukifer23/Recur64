@@ -144,7 +144,7 @@ Replies 536 µs/pos (98 reply moves applied, 3530 next-player moves enumerated);
 T3 58.2, T4 63.5; tool CPU 0.7 / 0.7 / 11.5 / 11.5 ms; board encoder runs 1 at every T;
 peak VRAM 515 MiB forward, 1607 MiB training (batch 32 micro-batches).
 
-## X2-E2 — withheld next-player mate count (pre-registered; NOT RUN)
+## X2-E2 — withheld next-player mate count (pre-registered; confirm MEASURED)
 
 This section is the pre-registration. It is committed before any confirmation-set
 evaluation of this protocol. The confirm file is not an input to the learning-rate
@@ -314,3 +314,139 @@ with the mate count exposed. Root-only, which never received that count, is
 The confirm pass itself took 35s of wall clock for all six evals; the first
 forward of each process includes startup, so those forward seconds are not a
 new latency benchmark.
+
+## X2-E3 — selective successor queries (pre-registered; NOT RUN)
+
+This section is the pre-registration. It is committed before any confirmation-set
+evaluation of this protocol. Confirm is not an input to K, to the learning-rate
+screen, to training, or to the choice of learning rate. The confirm hash below
+is the file that a later eval has to match.
+
+### Why
+X2-E2's jump is at the successor board. With the mate count withheld, the reply
+summary does not raise top-1, and one pass over the full dump matches sequential
+integration of that dump. The next question is whether choosing which successor
+to inspect, under a matched query budget, beats seeing a fixed set of the same
+size. Recurrence has not earned itself on the dump protocol. This experiment
+does not rerun it.
+
+### Question
+On the same mate-in-2 positions, with replies off:
+
+* Q1. Does seeing K successor boards beat K planner steps that see none?
+* Q2. Does choosing the next board from what the earlier boards showed beat
+  choosing the same number of boards up front, from candidate tokens only?
+* Q3. What does the last query add? Reported. Not a gate.
+
+### Data (not regenerated)
+Same sealed files as X2-E2. SHA-256 measured for E2 and cited here. They are
+checked again at train time into `experiment.json`.
+
+| file | sha256 |
+|---|---|
+| `runs/x2/data/train.json` | `943bec444aa05c13c6d2cb9c3a513e26ac1668c81d2fbec7ca06f55789b89790` |
+| `runs/x2/data/tune.json` | `acff10f7e59ffe7e856b8af4e6d43f3ccd2daa1ae29801c50d0a7fda6554b037` |
+| `runs/x2/data/confirm.json` | `d63519acb69a048d72702848d1a3b35d6f6e80c161d9a0b86b4286ee07ee556d` |
+
+### K
+`K = 2`. It is the smallest budget at which the second query can depend on the
+first. E2 eval files store per-position top-1, mass, and CE. They do not store
+per-candidate rankings, so the root model's tune top-2 coverage was **NOT
+MEASURED** and was not used to choose K. K is frozen here. It will not be
+raised after E3 results.
+
+### Arms
+Same geometry as X2-E2. Visual off. `expose_next_mate_counts = false`. Fact
+shortcut off. Seeds 1 and 2. Every arm trains at `--budget fixed_2`.
+
+| | config | schedule | what the K steps see |
+|---|---|---|---|
+| A root | `configs/x2_e3_root_cuda.toml` | `root_only`, `query_k = 2` | no successor |
+| B blind | `configs/x2_e3_blind_cuda.toml` | `blind_queries`, `query_k = 2` | K boards chosen once from candidate tokens, then held fixed |
+| C sequential | `configs/x2_e3_sequential_cuda.toml` | `sequential_queries`, `query_k = 2` | one new board per thought, chosen from state that has seen only the earlier reveals |
+
+The selector is not trained on the correct-move label. Forward selection is
+hard top-K (higher logit, then lower index, legal mask only). The backward
+estimator is straight-through, and the forward values are the hard mask.
+Unselected successor features are exact zeros in the planner and in the policy
+MLP, and their attention keys are masked. Reply tokens are not built. The
+training cache horizon is Successor, so reply bytes are not in the training
+tensors.
+
+The world model still expands every legal successor, and the encoder runs on
+the full buffer. `successor_encodes` is that count. It is not a query-cost or
+latency result. Do not compare masked-query wall clock to a claim that only K
+boards were computed.
+
+The two query linears are present on every schedule, including the dump
+schedules, and the dump schedules do not read them. E2 configs keep `query_k`
+at the omitted-key default of 0. An E2 checkpoint does not load into this
+module: the record gained those linears. E3 trains from scratch.
+
+`x2 info` on `configs/x2_e3_sequential_cuda.toml`, before any training:
+14,407,296 parameters, 57.6 MB fp32. The query selector is 578 of them, and
+the subsystem breakdown sums to the total. Mate counts are withheld. On a
+2-position probe, T=1..4 report horizon successor, `reply_set_encodes` 0,
+`successor_encodes` 128 (the full `w_cap` buffer, not K), and 0 reply records.
+That encode count is the accounting above, not a query-cost result.
+
+### Optimization
+300 updates, 128 positions per update, micro-batch 32, AdamW, value weight 0.1,
+warmup 30, `--eval-every 100` on tune only. The learning rate is chosen again
+on the sequential arm, seed 1, grid `{3e-5, 1e-4, 3e-4}`. Rule: highest final
+tune T2 top-1, then lower T2 CE. Train loss is not the criterion. That one
+learning rate is applied to all six runs. Do not reuse 3e-4 from E2 by
+assumption. Do not open confirm while choosing.
+
+### Decision (position-clustered paired bootstrap, same machinery as X2-PRE)
+Seed-averaged per-position differences. Signal means mean > 0, 95% CI wholly
+above 0, and both seeds positive. The metric is top-1. Mass is reported beside
+it and is not the gate.
+
+* **Q1** sequential T2 − root T2 top-1. Queries help.
+* **Q2** sequential T2 − blind T2 top-1. Conditioning the next query helps.
+* **Q3** sequential T2 − sequential T1 top-1. Reported. Not a gate.
+* **Outcome**: FULL GO = Q1 ∧ Q2. PARTIAL GO - TOOL = Q1 ∧ ¬Q2. NO-GO
+  otherwise.
+* Planner RMS across T1..T2, finite and max/min < 4, is reported and is not a
+  gate.
+* Family breakdown of Q1 is reported.
+* Diagnostic, not a gate: fraction of positions whose selected set contains a
+  correct move (`query_hit`), blind and sequential, at T2.
+
+`x2 analyze --k 2` implements these rules. `--prog` is sequential, `--allinfo`
+is blind, `--root` is the matched-depth root. Omitting `--k` keeps the X2-E2
+T3/T4 rules.
+
+No process-supervision rescue. No visual A/B. No further updates of the E2
+dump protocol. This checkout does not move onto workstation self-play.
+
+### Build and launch
+One binary for every arm, built only after this section is committed, from a
+clean tree, so the baked git SHA is not `-dirty`:
+
+`cargo build --release -p recur64-cli --features cuda`,
+`CARGO_TARGET_DIR=target-dev`, toolchain 1.97.1, Burn 0.21.0,
+`CUDARC_CUDA_VERSION=12090` from `.cargo/config.toml`. Cargo keeps the default
+`cpu` feature on. `fusion` and `autotune` stay off.
+
+A 1-update CUDA smoke of the sequential arm, tune data only, is a pipeline
+check. It is not a result. The learning-rate screen starts after that smoke
+is finite.
+
+Scripts: `scripts/x2-e3-lr-screen.sh`, `scripts/x2-e3-train.sh`,
+`scripts/x2-e3-confirm.sh`. Outputs go to `runs/x2/e3/`. `runs/x2/e2/` is left
+as the E2 record. The confirm script is a separate step. It does not run until
+this section is on `origin` and `runs/x2/e3/main/done.txt` exists. Train
+refuses a uniform budget and refuses a fixed T other than `query_k`.
+
+### Stop
+If the screen does not produce three finite `tune-summary.json` files, do not
+pick a learning rate and do not open confirm. If a run hits a non-finite loss
+or the GPU errors, stop that arm and record the log. Do not raise the update
+count, and do not raise K, to chase a score. 300 updates is the same update
+count as X2-E2.
+
+### Status
+**NOT RUN.** No confirmation number in this section is a result until a later
+MEASURED heading names a log.

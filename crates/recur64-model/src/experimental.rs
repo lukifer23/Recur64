@@ -412,6 +412,12 @@ pub enum InfoSchedule {
     AllAtOnce,
     /// Tools are never visible (the root-only control).
     RootOnly,
+    /// One hard top-K of successor boards, chosen from candidate tokens before any
+    /// successor is shown. The same K stay visible at every thought. Replies are off.
+    BlindQueries,
+    /// One new successor per thought, chosen from planner state that has seen only
+    /// the successors revealed on earlier thoughts. Replies are off.
+    SequentialQueries,
 }
 
 impl InfoSchedule {
@@ -420,15 +426,30 @@ impl InfoSchedule {
             InfoSchedule::Progressive => "progressive",
             InfoSchedule::AllAtOnce => "all_at_once",
             InfoSchedule::RootOnly => "root_only",
+            InfoSchedule::BlindQueries => "blind_queries",
+            InfoSchedule::SequentialQueries => "sequential_queries",
         }
     }
 
-    /// Whether successor tokens are visible at (1-based) thought `t`.
+    /// Selective successor queries (X2-E3). The dump schedules are not this.
+    pub fn is_selective_query(self) -> bool {
+        matches!(
+            self,
+            InfoSchedule::BlindQueries | InfoSchedule::SequentialQueries
+        )
+    }
+
+    /// Whether successor tokens are visible at (1-based) thought `t` under a dump
+    /// schedule. Selective-query schedules return false here on purpose: their
+    /// visibility is a hard mask inside `forward_queries`, and a dump-style "show
+    /// every successor" reading of this predicate would be the wrong protocol.
     pub fn successors_visible(self, t: usize) -> bool {
         match self {
             InfoSchedule::Progressive => t >= 2,
             InfoSchedule::AllAtOnce => true,
-            InfoSchedule::RootOnly => false,
+            InfoSchedule::RootOnly
+            | InfoSchedule::BlindQueries
+            | InfoSchedule::SequentialQueries => false,
         }
     }
 
@@ -437,7 +458,9 @@ impl InfoSchedule {
         match self {
             InfoSchedule::Progressive => t >= 3,
             InfoSchedule::AllAtOnce => true,
-            InfoSchedule::RootOnly => false,
+            InfoSchedule::RootOnly
+            | InfoSchedule::BlindQueries
+            | InfoSchedule::SequentialQueries => false,
         }
     }
 
@@ -479,6 +502,9 @@ fn d_v2_r_cap() -> usize {
 }
 fn d_expose_next_mate_counts() -> bool {
     true
+}
+fn d_query_k() -> usize {
+    0
 }
 fn d_v2_provider() -> ComputeProviderKind {
     ComputeProviderKind::NativeV1
@@ -529,6 +555,15 @@ pub struct ChimeraV2Config {
     /// An independently gated small direct fact-logit shortcut (ablation; OFF).
     #[serde(default)]
     pub fact_shortcut: bool,
+    /// Matched successor-query budget for X2-E3.
+    ///
+    /// `0` is the legacy dump protocol. Omitted keys stay `0`, so an old config
+    /// does not silently become a query run. `blind_queries` and
+    /// `sequential_queries` require `query_k >= 1`. `root_only` may set it to
+    /// the same K (K planner steps, no successor observations) or leave it `0`.
+    /// Progressive and all-at-once refuse a nonzero value so it cannot be ignored.
+    #[serde(default = "d_query_k")]
+    pub query_k: usize,
 }
 
 impl Default for ChimeraV2Config {
@@ -548,6 +583,7 @@ impl Default for ChimeraV2Config {
             r_cap: d_v2_r_cap(),
             expose_next_mate_counts: d_expose_next_mate_counts(),
             fact_shortcut: false,
+            query_k: d_query_k(),
         }
     }
 }
@@ -651,6 +687,26 @@ impl ExperimentalConfig {
             v.world_provider.is_active() || !v.info_schedule.needs_world_model(),
             "v2.world_provider = \"none\" is only valid with info_schedule = \"root_only\""
         );
+        match v.info_schedule {
+            InfoSchedule::Progressive | InfoSchedule::AllAtOnce => anyhow::ensure!(
+                v.query_k == 0,
+                "query_k must be 0 for info_schedule \"{}\" (got {}). A nonzero query budget on a dump schedule would be ignored",
+                v.info_schedule.label(),
+                v.query_k
+            ),
+            InfoSchedule::BlindQueries | InfoSchedule::SequentialQueries => anyhow::ensure!(
+                (1..=v.max_thoughts).contains(&v.query_k),
+                "info_schedule \"{}\" requires query_k in 1..=max_thoughts (got {}, max_thoughts {})",
+                v.info_schedule.label(),
+                v.query_k,
+                v.max_thoughts
+            ),
+            InfoSchedule::RootOnly => anyhow::ensure!(
+                v.query_k == 0 || (1..=v.max_thoughts).contains(&v.query_k),
+                "root_only query_k must be 0, or in 1..=max_thoughts for a matched-depth control (got {})",
+                v.query_k
+            ),
+        }
         anyhow::ensure!(
             self.candidate_facts.provider == CandidateFactsProviderKind::NativeV1
                 && self.candidate_facts.enabled,
@@ -955,6 +1011,9 @@ mod tests {
         // silently change the channel those weights were trained with.
         let c: ChimeraV2Config = toml::from_str("info_schedule = \"progressive\"").unwrap();
         assert!(c.expose_next_mate_counts);
+        // Omitted query_k stays the dump protocol. A missing key must not turn
+        // an old config into a selective-query run.
+        assert_eq!(c.query_k, 0);
         let off: ChimeraV2Config =
             toml::from_str("info_schedule = \"progressive\"\nexpose_next_mate_counts = false")
                 .unwrap();
