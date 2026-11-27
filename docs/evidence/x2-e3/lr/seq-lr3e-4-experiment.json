@@ -1,0 +1,90 @@
+{
+  "batch_positions": 128,
+  "budget": "fixed_2",
+  "config": "x2_e3_sequential_cuda",
+  "experiment_hash": "c88de700176b0e07d6f28dd9eda2ab181151f45713b97379b712ab77726adbfd",
+  "git": "ba29c4d547ec4617e850c5a13d136968c8a772ed",
+  "history_contract": "fresh_no_history_v1",
+  "identity": {
+    "architecture": "chimera_v2",
+    "architecture_head_version": 1,
+    "candidate_facts": {
+      "enabled": true,
+      "gain": 1.0,
+      "hidden": 16,
+      "provider": "native_v1"
+    },
+    "candidate_facts_version": "candidate_facts_v1",
+    "candidate_token_version": "candidate_token_v1",
+    "history_contract": "fresh_no_history_v1",
+    "planner_contract_version": "chimera-v2-planner-v1",
+    "v2": {
+      "cand_dim": 192,
+      "expose_next_mate_counts": false,
+      "fact_shortcut": false,
+      "info_schedule": "sequential_queries",
+      "max_thoughts": 8,
+      "planner_dim": 192,
+      "planner_ffn": 384,
+      "planner_heads": 4,
+      "query_k": 2,
+      "r_cap": 16,
+      "reply_dim": 128,
+      "succ_hidden": 48,
+      "w_cap": 64,
+      "workspace_tokens": 8,
+      "world_provider": "native_v1"
+    },
+    "visual": {
+      "blocks": 3,
+      "channels": 48,
+      "enabled": false,
+      "provider": "render_v1",
+      "resolution": 64
+    },
+    "visual_fusion_version": "visual_fusion_v1",
+    "visual_render_version": "visual_board_v1",
+    "world_model_version": "world_model_v2_staged_v1"
+  },
+  "loss": {
+    "policy": "ce_to_uniform_correct",
+    "value": "wdl_ce_to_win",
+    "value_weight": 0.10000000149011612
+  },
+  "micro_batch": 32,
+  "model": {
+    "core_blocks": 4,
+    "ffn": 768,
+    "heads": 8,
+    "in_features": 119,
+    "input_blocks": 2,
+    "output_blocks": 0,
+    "policy_dim": 128,
+    "promo_codes": 5,
+    "rms_eps": 0.00001,
+    "squares": 64,
+    "wdl_classes": 3,
+    "width": 512
+  },
+  "optimizer": {
+    "kind": "adamw",
+    "lr": 0.0003,
+    "warmup": 30
+  },
+  "params": 14407296,
+  "schema": "x2_experiment_v1",
+  "seed": 1,
+  "start_update": 0,
+  "tool_compute_mode": "cached",
+  "train_positions": 12000,
+  "train_sha256": "943bec444aa05c13c6d2cb9c3a513e26ac1668c81d2fbec7ca06f55789b89790",
+  "tune_sha256": "acff10f7e59ffe7e856b8af4e6d43f3ccd2daa1ae29801c50d0a7fda6554b037",
+  "updates": 300,
+  "world_cache": {
+    "horizon": "successor",
+    "positions": 12000,
+    "r_cap": 16,
+    "w_cap": 64
+  },
+  "world_model_version": "world_model_v2_staged_v1"
+}

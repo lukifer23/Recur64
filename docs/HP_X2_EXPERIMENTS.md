@@ -315,7 +315,7 @@ The confirm pass itself took 35s of wall clock for all six evals; the first
 forward of each process includes startup, so those forward seconds are not a
 new latency benchmark.
 
-## X2-E3 — selective successor queries (pre-registered; NOT RUN)
+## X2-E3 — selective successor queries (pre-registered; learning rate MEASURED; confirm NOT RUN)
 
 This section is the pre-registration. It is committed before any confirmation-set
 evaluation of this protocol. Confirm is not an input to K, to the learning-rate
@@ -447,6 +447,31 @@ or the GPU errors, stop that arm and record the log. Do not raise the update
 count, and do not raise K, to chase a score. 300 updates is the same update
 count as X2-E2.
 
+### Learning-rate screen (MEASURED, tune only)
+
+Sequential arm, seed 1, 300 updates, binary `ba29c4d`. Confirm was not read.
+A 1-update smoke on that binary finished with a finite T2 loss. The smoke is
+not a result and was not used to choose the rate. Logs and tune summaries:
+`docs/evidence/x2-e3/lr/`. Each `experiment.json` records
+`expose_next_mate_counts: false`, `info_schedule: sequential_queries`,
+`query_k: 2`, and world-cache horizon `successor`.
+
+| lr | tune T2 top-1 | tune T2 CE | train wall | peak VRAM |
+|---|---|---|---|---|
+| 3e-5 | 0.1615 | 3.0779 | 283s | 1251 MiB |
+| 1e-4 | 0.5577 | 2.1531 | 283s | 1251 MiB |
+| 3e-4 | 0.5500 | 1.8546 | 283s | 1251 MiB |
+
+Train wall is the save line, before the final tune eval. Highest T2 top-1
+wins, then lower T2 CE. **1e-4** is selected. There is no tie. 3e-4 has the
+lower T2 CE and is not selected. Train loss was not the criterion. `query_hit`
+is in the tune summaries and was not an input to this choice.
+
+Tune chance top-1 is 0.0542. All three runs finished update 300 with a finite
+loss. These numbers are not a confirmation result. Steady updates, 260 through
+300, took about 0.93s. Peak VRAM was 1251 MiB on the 4GB RTX 2050.
+
 ### Status
-**NOT RUN.** No confirmation number in this section is a result until a later
-MEASURED heading names a log.
+Learning rate selected: **1e-4**. The six trainings and the confirm evaluation
+are **NOT RUN**. No confirmation number in this section is a result until a
+later MEASURED heading names a log.
