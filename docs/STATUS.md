@@ -462,6 +462,12 @@ experiment** work, not a mainline gate, so mainline status above is unaffected.
 - **Next:** find the repetition/conversion cause with short (≤ 3 min)
   diagnostics, then one pre-registered strength check per real fix.
 
+## V666 (NOT RUN)
+
+Pre-registered for this RTX 2050 in `docs/V666_PREREG.md`. The first draft
+of that file assigned the run to the RTX 2000 Ada and blocked it on P4.6.
+That assignment is withdrawn. No V666 game has been generated.
+
 ## Historical evidence note
 
 The Phase 3 F10 result above predates the seed and gradient fixes and head v2.

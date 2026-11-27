@@ -1,0 +1,88 @@
+# Recur64 V666, arm R (R=4, 20 executed blocks), seed 1.
+# Frozen by docs/V666_PREREG.md. RTX 2050. Both arms and both seeds share
+# this contract; recurrence, seed, the reference artifact, run_id, and the
+# wall budget are the only differences.
+# Build: --features cuda,fusion,autotune (D55), for every arm.
+run_id = "hp-v666-r4-s1"
+device = "cuda"
+precision = "fp32"
+recurrence = 4
+model_profile = "r15"
+hardware_profile = "hp-home"
+seed = 1
+
+reference_checkpoint = "runs/hp-r15-p0-ref-r15-v2-r4"
+reference_model_id = "6c41aec0c95d861e8e01bfd20616bf9b71d361e01120d272ea568d7f38b0d580"
+
+# --- Search / self-play (H3.4; D41). K=2 is top-level, not under [model]. ---
+simulations_per_move = 32
+c_puct = 1.0
+temperature = 1.0
+argmax_after_ply = 30
+root_dirichlet_alpha = 0.3
+root_dirichlet_epsilon = 0.25
+ply_cap = 400
+search_leaves_in_flight = 2
+
+games_per_cycle = 32
+
+# --- Schedule measured for this GPU (perf #11 self-play, H3.3B eval). ---
+concurrent_games = 12
+cpu_workers = 12
+max_inference_batch = 24
+batch_timeout_us = 1000
+train_batch = 32
+accumulation_steps = 4
+inference_candidate_buckets = true
+eval_concurrency = 8
+eval_max_inference_batch = 16
+
+# --- Replay / learner ---
+shard_max_games = 256
+replay_max_positions = 100000
+replay_reuse_target = 2.0
+# T-1, both arms: truncated plies train policy only. WDL stays masked.
+truncated_games = "policy_only_v1"
+# Shared rate. Frozen in docs/V666_PREREG.md from the V1 grid on this GPU.
+lr = 7.5e-5
+planned_updates = 800
+warmup_updates = 80
+max_updates = 256
+
+# --- Evaluation / promotion ---
+arena_games = 32
+arena_sample_plies = 30
+arena_root_dirichlet_epsilon = 0.25
+arena_rng_policy = "paired_common_v1"
+arena_tree_policy = "root_player_v1"
+opening_suite = "configs/openings-v1.toml"
+snapshot_policy = "conservative"
+trainer_policy = "continuous"
+promotion_score_floor = 0.5
+promotion_min_decisive_games = 4
+promotion_score = "adjudicated_material_v1"
+
+# --- Execution bounds. A kill before 6 cycles is STOP. Not raised mid-run. ---
+cycles = 6
+run_budget_minutes = 600
+position_budget = 90000
+
+[health_stops]
+draw_share_two_cycles = 0.85
+threefold_fifty = 0.60
+truncation = 0.25
+lr_schedule_end = true
+
+[model]
+width = 512
+heads = 8
+ffn = 768
+input_blocks = 2
+core_blocks = 4
+output_blocks = 2
+squares = 64
+in_features = 119
+policy_dim = 128
+wdl_classes = 3
+promo_codes = 5
+rms_eps = 1e-5

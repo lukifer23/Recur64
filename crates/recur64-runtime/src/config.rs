@@ -1462,6 +1462,109 @@ truncaton = 0.25
         }
     }
 
+    /// V666: two arms, two seeds, one RTX 2050 contract. The files differ in
+    /// recurrence, seed, the reference artifact, and the wall budget.
+    #[test]
+    fn v666_arms_share_one_hp_contract() {
+        let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../configs/hp");
+        let specs = [
+            (
+                "v666-r1-s1.toml",
+                1usize,
+                1u64,
+                360u64,
+                "385f4f27b5e9d0540d0ed8db7e5d89178432adfd9c562cb25d268c66e77c7965",
+            ),
+            (
+                "v666-r4-s1.toml",
+                4,
+                1,
+                600,
+                "6c41aec0c95d861e8e01bfd20616bf9b71d361e01120d272ea568d7f38b0d580",
+            ),
+            (
+                "v666-r1-s2.toml",
+                1,
+                2,
+                360,
+                "942dad40ac05188c28f247f5e29106c8c2adec67c4b0dc93bd9bcd4e619ac072",
+            ),
+            (
+                "v666-r4-s2.toml",
+                4,
+                2,
+                600,
+                "6ee7b2b46e3e17713fcd54d004245510edbe5f54ae5d647e85432335940886b7",
+            ),
+        ];
+        let mut masked = Vec::new();
+        for (name, recurrence, seed, wall, reference) in specs {
+            let mut c = RunConfig::from_toml_str(&std::fs::read_to_string(dir.join(name)).unwrap())
+                .unwrap();
+            c.opening_suite = Some(
+                dir.join("../openings-v1.toml")
+                    .to_string_lossy()
+                    .into_owned(),
+            );
+            assert_eq!((c.recurrence, c.seed), (recurrence, seed), "{name}");
+            assert_eq!(c.reference_model_id.as_deref(), Some(reference), "{name}");
+            assert_eq!(c.run_budget_minutes, wall, "{name}");
+            assert_eq!(c.lr, 7.5e-5, "{name}");
+            assert_eq!(c.cycles, 6, "{name}");
+            assert_eq!(c.lr_schedule(), (80, 800), "{name}");
+            assert_eq!(c.max_updates, 256, "{name}");
+            assert_eq!(c.simulations_per_move, 32, "{name}");
+            assert_eq!(c.search_leaves_in_flight, 2, "{name}");
+            assert_eq!(c.collection_shape().unwrap().0, 32, "{name}");
+            assert_eq!(c.concurrent_games, Some(12), "{name}");
+            assert_eq!(c.max_inference_batch, 24, "{name}");
+            assert_eq!(c.eval_concurrency, Some(8), "{name}");
+            assert_eq!(c.eval_max_inference_batch, Some(16), "{name}");
+            assert_eq!(c.batch_timeout_us, 1000, "{name}");
+            assert_eq!(c.effective_batch(), 128, "{name}");
+            assert!(c.inference_candidate_buckets, "{name}");
+            assert_eq!(c.replay_sampler, ReplaySampler::ShardRecencyV1, "{name}");
+            assert_eq!(c.truncated_games, TruncatedGames::PolicyOnlyV1, "{name}");
+            assert_eq!(c.trainer_policy, TrainerPolicy::Continuous, "{name}");
+            assert_eq!(c.arena_rng_policy, ArenaRngPolicy::PairedCommonV1, "{name}");
+            assert_eq!(c.arena_tree_policy, ArenaTreePolicy::RootPlayerV1, "{name}");
+            assert_eq!(
+                c.promotion_score,
+                PromotionScore::AdjudicatedMaterialV1,
+                "{name}"
+            );
+            assert_eq!(
+                c.arena_early_adjudication,
+                ArenaEarlyAdjudication::Off,
+                "{name}"
+            );
+            assert_eq!(c.position_budget, Some(90_000), "{name}");
+            assert_eq!(c.health_stops.draw_share_two_cycles, Some(0.85), "{name}");
+            assert_eq!(c.health_stops.threefold_fifty, Some(0.60), "{name}");
+            assert_eq!(c.health_stops.truncation, Some(0.25), "{name}");
+            assert_eq!(c.health_stops.lr_schedule_end, Some(true), "{name}");
+            let m = &c.model;
+            assert_eq!((m.width, m.heads, m.ffn), (512, 8, 768), "{name}");
+            assert_eq!(
+                (m.input_blocks, m.core_blocks, m.output_blocks),
+                (2, 4, 2),
+                "{name}"
+            );
+            assert!(!c.update_plan(12_800).unwrap().cap_bound, "{name}");
+            let mut v = c.scientific_identity().unwrap();
+            v["recurrence"] = serde_json::Value::Null;
+            v["seed"] = serde_json::Value::Null;
+            v["reference_model_id"] = serde_json::Value::Null;
+            masked.push(v);
+        }
+        for v in &masked[1..] {
+            assert_eq!(
+                v, &masked[0],
+                "V666 arms differ beyond recurrence, seed, and reference"
+            );
+        }
+    }
+
     /// D45 must not change any identity recorded before it: the original
     /// deterministic, noise-free arena reproduces the smoke's recorded
     /// scientific hash exactly, while an arena exploration variant is a new
