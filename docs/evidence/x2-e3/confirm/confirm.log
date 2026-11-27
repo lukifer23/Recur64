@@ -1,0 +1,32 @@
+confirm root seed=1
+confirm blind seed=1
+confirm sequential seed=1
+confirm root seed=2
+confirm blind seed=2
+confirm sequential seed=2
+X2-E3 selective queries  K=2  chance top-1: 0.0590
+  sequential   T1: top1 0.5731  mass 0.3899  ce 2.0555
+  sequential   T2: top1 0.5769  mass 0.3895  ce 2.0425
+  sequential   T2 query_hit 0.2327 (diagnostic, not a gate)
+  blind        T1: top1 0.5462  mass 0.3755  ce 2.1793
+  blind        T2: top1 0.5462  mass 0.3758  ce 2.1789
+  blind        T2 query_hit 0.2962 (diagnostic, not a gate)
+  root         T1: top1 0.5673  mass 0.3872  ce 2.0355
+  root         T2: top1 0.5673  mass 0.3874  ce 2.0354
+Q1  do the K queries help? (sequential T2 - root T2, top-1)
+  sequential T2 - root T2              top1  diff +0.0096  95% CI [-0.0173, +0.0385]  per-seed ["+0.0038", "+0.0154"]  => no signal
+  sequential T2 - root T2              mass  diff +0.0022  95% CI [-0.0031, +0.0076]  per-seed ["-0.0002", "+0.0046"]  => no signal
+Q2  does conditioning the next query help? (sequential T2 - blind T2, top-1)
+  sequential T2 - blind T2             top1  diff +0.0308  95% CI [+0.0058, +0.0596]  per-seed ["+0.0538", "+0.0077"]  => SIGNAL
+  sequential T2 - blind T2             mass  diff +0.0137  95% CI [+0.0069, +0.0200]  per-seed ["+0.0124", "+0.0151"]  => SIGNAL
+Q3  last query gain (sequential T2 - T1, reported, not a gate)
+  sequential T2 - T1                   top1  diff +0.0038  95% CI [-0.0058, +0.0135]  per-seed ["+0.0077", "+0.0000"]  => no signal
+  family kqk   sequential T2 - root T2 top1 +0.0000 [-0.0962, +0.0962]
+  family kqqk  sequential T2 - root T2 top1 +0.0000 [-0.0481, +0.0481]
+  family kqrk  sequential T2 - root T2 top1 -0.0288 [-0.0962, +0.0192]
+  family krk   sequential T2 - root T2 top1 +0.0962 [+0.0288, +0.1731]
+  family krrk  sequential T2 - root T2 top1 -0.0192 [-0.0673, +0.0288]
+planner stable across T1..T2: true
+Q1 queries help: false   Q2 conditioning helps: true
+OUTCOME: NO-GO
+CONFIRM_EXIT:0

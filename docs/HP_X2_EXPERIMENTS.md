@@ -315,7 +315,7 @@ The confirm pass itself took 35s of wall clock for all six evals; the first
 forward of each process includes startup, so those forward seconds are not a
 new latency benchmark.
 
-## X2-E3 — selective successor queries (pre-registered; learning rate MEASURED; confirm NOT RUN)
+## X2-E3 — selective successor queries (pre-registered; confirm MEASURED)
 
 This section is the pre-registration. It is committed before any confirmation-set
 evaluation of this protocol. Confirm is not an input to K, to the learning-rate
@@ -471,7 +471,64 @@ Tune chance top-1 is 0.0542. All three runs finished update 300 with a finite
 loss. These numbers are not a confirmation result. Steady updates, 260 through
 300, took about 0.93s. Peak VRAM was 1251 MiB on the 4GB RTX 2050.
 
-### Status
-Learning rate selected: **1e-4**. The six trainings and the confirm evaluation
-are **NOT RUN**. No confirmation number in this section is a result until a
-later MEASURED heading names a log.
+### Six trainings (MEASURED)
+
+Binary `ba29c4d`, learning rate 1e-4, 300 updates, seeds 1 and 2, budget
+`fixed_2`. Every run finished update 300 with a finite loss.
+`expose_next_mate_counts` is false in each `experiment.json`. Root recorded
+`tool_compute_mode: none` and `world_cache: null`. Blind and sequential
+recorded world-cache horizon `successor`. Logs: `docs/evidence/x2-e3/train/`.
+
+| run | wall | peak VRAM |
+|---|---|---|
+| root s1 / s2 | 215s / 214s | 1155 MiB |
+| blind s1 / s2 | 278s / 277s | 1251 MiB / 1258 MiB |
+| sequential s1 / s2 | 283s / 281s | 1251 MiB |
+
+Final tune T2 top-1, not used for the decision: root 0.4769 / 0.5577; blind
+0.4154 / 0.5000; sequential 0.5115 / 0.5269. Tune chance top-1 is 0.0542.
+
+### Confirm (MEASURED)
+
+Live `x2 eval` on `runs/x2/data/confirm.json`, then `x2 analyze --k 2`.
+The file sha256 is
+`d63519acb69a048d72702848d1a3b35d6f6e80c161d9a0b86b4286ee07ee556d`, the same
+value frozen above. Each eval has 260 positions. Evidence:
+`docs/evidence/x2-e3/confirm/`. Chance top-1 0.0590. Seed-averaged:
+
+| | T1 | T2 |
+|---|---|---|
+| A root | 0.5673 | 0.5673 |
+| B blind | 0.5462 | 0.5462 |
+| C sequential | 0.5731 | 0.5769 |
+
+Per seed, T2 top-1: root 0.5692 / 0.5654; blind 0.5192 / 0.5731; sequential
+0.5731 / 0.5808. Sequential T1 is 0.5654 / 0.5808. Root T1 equals T2 on both
+seeds. Blind T1 equals T2 on both seeds.
+
+* Q1 (sequential T2 − root T2, top-1): +0.0096, CI [−0.0173, +0.0385], seeds
+  +0.0038 and +0.0154 → **no signal**. Mass +0.0022, CI [−0.0031, +0.0076],
+  no signal.
+* Q2 (sequential T2 − blind T2, top-1): +0.0308, CI [+0.0058, +0.0596], seeds
+  +0.0538 and +0.0077 → **SIGNAL**. Mass +0.0137, CI [+0.0069, +0.0200],
+  also a signal. Mass is not the gate.
+* Q3 (sequential T2 − T1, top-1): +0.0038, CI [−0.0058, +0.0135], seeds
+  +0.0077 and +0.0000. Reported. Not a gate. No signal.
+* Family sequential T2 − root T2 top-1: KQK +0.0000 [−0.0962, +0.0962],
+  KQQK +0.0000 [−0.0481, +0.0481], KQRK −0.0288 [−0.0962, +0.0192],
+  KRK +0.0962 [+0.0288, +0.1731], KRRK −0.0192 [−0.0673, +0.0288]. Only KRK's
+  interval is wholly above 0. The overall Q1 result is unchanged.
+* Planner stable across T1..T2 (RMS ratio < 4). Reported. Not a gate.
+* `query_hit` at T2, diagnostic, not a gate: blind 0.2962 (seeds 0.3731 /
+  0.2192), sequential 0.2327 (seeds 0.2731 / 0.1923).
+* Root confirm stats: 0 successor records and 0 reply records. Blind and
+  sequential: 8593 successor records across the 260 positions, which is every
+  legal successor and not K, and 0 reply records. That expansion is not a
+  query-cost result.
+* **OUTCOME: NO-GO.** Q1 is false and Q2 is true. FULL GO required both.
+  PARTIAL GO - TOOL required Q1.
+
+No strength claim follows from these scores. The confirm pass took 29s of
+wall clock for the six evals and the analysis. The first forward of each
+process includes startup, so those forward seconds are not a latency
+benchmark. K was not raised after these numbers.

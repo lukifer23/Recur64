@@ -9,9 +9,8 @@ external search?
 workstation/HP split are logged in [`docs/AUDIT_2026-11-27.md`](docs/AUDIT_2026-11-27.md).
 X2-E2, the same mate-in-2 comparison with the next-player mate count withheld,
 is measured in [`docs/HP_X2_EXPERIMENTS.md`](docs/HP_X2_EXPERIMENTS.md).
-X2-E3, selective successor queries at a matched budget of 2, is pre-registered
-there. The tune screen selected learning rate 1e-4. The six trainings and the
-confirm evaluation are not run.
+X2-E3, selective successor queries at a matched budget of 2, is measured
+there. The confirm outcome is NO-GO.
 
 **Status (Phase 4, in progress).** The full learning loop exists and runs
 on the RTX 2000 Ada workstation: PUCT self-play → batched GPU inference →
