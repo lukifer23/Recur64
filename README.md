@@ -11,9 +11,10 @@ X2-E2, the same mate-in-2 comparison with the next-player mate count withheld,
 is measured in [`docs/HP_X2_EXPERIMENTS.md`](docs/HP_X2_EXPERIMENTS.md).
 X2-E3, selective successor queries at a matched budget of 2, is measured
 there. The confirm outcome is NO-GO. The four finished studies are written
-up in [`docs/PAPER_2026-11.md`](docs/PAPER_2026-11.md). The next experiment,
-V666, is pre-registered for the RTX 2050 in
-[`docs/V666_PREREG.md`](docs/V666_PREREG.md) and is not run.
+up in [`docs/PAPER_2026-11.md`](docs/PAPER_2026-11.md). V666, the RTX 2050 protocol in
+[`docs/V666_PREREG.md`](docs/V666_PREREG.md), was stopped after a partial
+run. The measured scores are in
+[`docs/V666_PARTIAL.md`](docs/V666_PARTIAL.md). The 192-game gate was not run.
 
 **Status (Phase 4, in progress).** The full learning loop exists and runs
 on the RTX 2000 Ada workstation: PUCT self-play → batched GPU inference →

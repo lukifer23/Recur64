@@ -258,5 +258,7 @@ V666 does not load:
 
 ## Status
 
-**NOT RUN.** No V666 game has been generated. No V666 training has been
-started.
+**STOPPED BY DECISION.** The one-pass seed-1 arm finished six cycles. The
+recurrent seed-1 arm finished cycle 0, and the driver was stopped before
+cycle 1. Seed 2 and both 192-game arenas were not run. The measured scores
+are in `docs/V666_PARTIAL.md`. They are not the confirmation gate.

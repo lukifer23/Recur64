@@ -462,11 +462,12 @@ experiment** work, not a mainline gate, so mainline status above is unaffected.
 - **Next:** find the repetition/conversion cause with short (≤ 3 min)
   diagnostics, then one pre-registered strength check per real fix.
 
-## V666 (NOT RUN)
+## V666 (STOPPED BY DECISION)
 
-Pre-registered for this RTX 2050 in `docs/V666_PREREG.md`. The first draft
-of that file assigned the run to the RTX 2000 Ada and blocked it on P4.6.
-That assignment is withdrawn. No V666 game has been generated.
+The RTX 2050 protocol is `docs/V666_PREREG.md`. A partial run is measured in
+`docs/V666_PARTIAL.md`. The one-pass seed-1 arm finished six cycles. The
+recurrent seed-1 arm finished cycle 0 and the driver was stopped. The
+192-game gate was not run. Both measured arms tie the frozen reference.
 
 ## Historical evidence note
 
