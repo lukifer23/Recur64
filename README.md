@@ -15,6 +15,9 @@ up in [`docs/PAPER_2026-11.md`](docs/PAPER_2026-11.md). V666, the RTX 2050 proto
 [`docs/V666_PREREG.md`](docs/V666_PREREG.md), was stopped after a partial
 run. The measured scores are in
 [`docs/V666_PARTIAL.md`](docs/V666_PARTIAL.md). The 192-game gate was not run.
+The next experiment is a maze image on this RTX 2050, pre-registered in
+[`docs/GRID_PREREG.md`](docs/GRID_PREREG.md) and not trained. The sealed
+splits live in `data/grid/`.
 
 **Status (Phase 4, in progress).** The full learning loop exists and runs
 on the RTX 2000 Ada workstation: PUCT self-play → batched GPU inference →

@@ -1,0 +1,11 @@
+[package]
+name = "recur64-grid"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "Recur64 grid-maze task: exact labels, sealed splits, no model"
+
+[dependencies]
+
+[dev-dependencies]
+sha2 = "0.10"

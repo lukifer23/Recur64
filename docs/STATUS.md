@@ -462,6 +462,12 @@ experiment** work, not a mainline gate, so mainline status above is unaffected.
 - **Next:** find the repetition/conversion cause with short (≤ 3 min)
   diagnostics, then one pre-registered strength check per real fix.
 
+## Grid (NOT RUN)
+
+The next HP experiment is pre-registered in `docs/GRID_PREREG.md`. The build
+order is `docs/GRID_PLAN.md`. The maze splits are sealed in `data/grid/`.
+No grid weight has been trained.
+
 ## V666 (STOPPED BY DECISION)
 
 The RTX 2050 protocol is `docs/V666_PREREG.md`. A partial run is measured in

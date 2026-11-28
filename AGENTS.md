@@ -60,3 +60,22 @@ These rules govern implementation agents.
   settings, use Docker, or start paid compute without owner approval.
 - No administrator rights are assumed; prefer user-space solutions.
 - Do not copy Windows product/device IDs, serials, or secrets into documentation.
+
+## Grid experiment
+
+The assigned next experiment is the maze-image protocol in `docs/GRID_PREREG.md`.
+The build order is `docs/GRID_PLAN.md`. These rules bind that work.
+
+- The confirm split `data/grid/confirm.rg01` stays sealed until ticket G4.
+  The learning-rate screen reads `tune.rg01` only.
+- Do not resume the V666 self-play schedule, and do not extend chess arenas
+  to answer the grid question.
+- Do not detach the fast-module state and call the gradient complete.
+  Recurrence is unproven until a CPU test shows a nonzero fast-module
+  gradient at four repeats.
+- A peak above 3,072 MB stops the run. Do not shrink the batch and do not
+  fall back to CPU.
+- Do not quote a maze accuracy before `docs/GRID_RESULTS.md` exists with a
+  MEASURED heading and a log. The legal-uniform figure 0.332194 is a
+  property of the confirm file, not a model score.
+- Do not import published HRM or TRM weights, data, or accuracy numbers.
