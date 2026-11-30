@@ -46,3 +46,27 @@ and other identifiers are intentionally omitted.
   so WSL2 is not currently required).
 - Peak VRAM at R=1/2/4 and GPU checkpoint timings under sustained load.
 - GPU numerical determinism / bit-exactness (only tolerance-bounded claims hold).
+
+## Linux experiment host (2026-11-30, DETECTED/TESTED)
+
+A separate Linux laptop was used for the near-mate experiments. It is **not**
+the Windows RTX 2000 Ada workstation above, and timings/GPU numbers are not
+comparable.
+
+| Item | Value |
+|---|---|
+| OS | Omarchy/Arch, kernel `7.2.15-4-omarchy` |
+| CPU | AMD Ryzen 5 7535HS, 6 cores / 12 threads |
+| Host RAM | 30 GiB |
+| GPU | NVIDIA RTX 2050, 4 GiB, compute 8.6 |
+| Driver | 615.78.08 (CUDA UMD 13.4) |
+| Rust | 1.97.1, pinned by `rust-toolchain.toml`; `~/.cargo/bin` must be added to `PATH` |
+| CUDA | user-space 12.9.1 at `~/.local/share/Recur64/cuda/12.9.1`; no system changes |
+
+**TESTED:** F10 `cuda-smoke` PASS (forward R=1, backward + AdamW, checkpoint
+restore); F10 pilot peak VRAM ~1.15 GiB, GPU utilization 90-100%, 67 C. The
+pilot NVRTC guard scans `PATH`/`CUDA_PATH/bin`, so `CUDA_PATH/lib` must also be
+on `PATH` for the user-space runtime; without it the run refuses visibly.
+
+**Not claimed:** BF16/FP16, GPU bit-exact determinism, or performance parity
+with the Windows workstation.

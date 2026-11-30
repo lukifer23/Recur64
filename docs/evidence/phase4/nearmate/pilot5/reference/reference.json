@@ -1,0 +1,32 @@
+{
+  "device": "cpu",
+  "git_branch": "experiment/nearmate-feasibility",
+  "git_revision": "8a50717bbc03ec7095ba756e5c511cfb9cb7bc01",
+  "kind": "recur64-frozen-reference-v1",
+  "lr_schedule_step": 0,
+  "model": {
+    "core_blocks": 8,
+    "ffn": 768,
+    "heads": 12,
+    "in_features": 119,
+    "input_blocks": 0,
+    "output_blocks": 0,
+    "policy_dim": 128,
+    "promo_codes": 5,
+    "rms_eps": 0.00001,
+    "squares": 64,
+    "wdl_classes": 3,
+    "width": 384
+  },
+  "model_id": "e581369ed4756126691b301f27d97b43a536eebc08687ad3aa44d7a755b8eb8f",
+  "opening_suite": null,
+  "opening_suite_digest": null,
+  "optimizer_contract": "adamw-v1:burn=0.21.0,beta1=0.9,beta2=0.999,eps=1e-5,weight_decay=1e-4,cautious_wd=false,amsgrad=false,clip=per_parameter_l2_norm@1.0,grad_reduction=example_weighted_mean_over_effective_batch",
+  "precision": "fp32",
+  "recur64_version": "0.1.0",
+  "recurrence": 1,
+  "resolved_config_hash": "d8baf217d6f07c16a3e3d1efaf3856930e3dc5f558a2dcc5437035f4f7a91c4c",
+  "scientific_config_hash": "4a628df08701b20f0892c455e352c491a848e673a20e0f4d746e40428306caf3",
+  "seed": 1,
+  "update_counter": 0
+}

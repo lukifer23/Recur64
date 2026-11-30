@@ -1,0 +1,161 @@
+{
+  "cycles": {},
+  "decisive_advantage": 5,
+  "games_per_cycle": 64,
+  "other_start_cycles": {
+    "0": {
+      "decisive_games": 53,
+      "draws": 11,
+      "draws_by_termination": {
+        "stalemate": 1,
+        "threefold_repetition": 10
+      },
+      "failed_conversions": 11,
+      "failed_conversions_by_termination": {
+        "stalemate": 1,
+        "threefold_repetition": 10
+      },
+      "games": 64,
+      "mean_decisive_plies": 1.0377358490566038,
+      "mean_draw_plies": 27.818181818181817,
+      "mean_final_material_draws": 8.272727272727273,
+      "mean_peak_advantage_draws": 8.272727272727273
+    },
+    "1": {
+      "decisive_games": 56,
+      "draws": 8,
+      "draws_by_termination": {
+        "stalemate": 2,
+        "threefold_repetition": 6
+      },
+      "failed_conversions": 8,
+      "failed_conversions_by_termination": {
+        "stalemate": 2,
+        "threefold_repetition": 6
+      },
+      "games": 64,
+      "mean_decisive_plies": 1.0714285714285714,
+      "mean_draw_plies": 25.375,
+      "mean_final_material_draws": 9.0,
+      "mean_peak_advantage_draws": 9.0
+    },
+    "2": {
+      "decisive_games": 57,
+      "draws": 7,
+      "draws_by_termination": {
+        "stalemate": 2,
+        "threefold_repetition": 5
+      },
+      "failed_conversions": 7,
+      "failed_conversions_by_termination": {
+        "stalemate": 2,
+        "threefold_repetition": 5
+      },
+      "games": 64,
+      "mean_decisive_plies": 1.105263157894737,
+      "mean_draw_plies": 15.428571428571429,
+      "mean_final_material_draws": 8.428571428571429,
+      "mean_peak_advantage_draws": 8.428571428571429
+    },
+    "3": {
+      "decisive_games": 9,
+      "draws": 55,
+      "draws_by_termination": {
+        "insufficient_material": 8,
+        "stalemate": 1,
+        "threefold_repetition": 46
+      },
+      "failed_conversions": 55,
+      "failed_conversions_by_termination": {
+        "insufficient_material": 8,
+        "stalemate": 1,
+        "threefold_repetition": 46
+      },
+      "games": 64,
+      "mean_decisive_plies": 5.888888888888889,
+      "mean_draw_plies": 22.2,
+      "mean_final_material_draws": 6.163636363636364,
+      "mean_peak_advantage_draws": 7.181818181818182
+    },
+    "4": {
+      "decisive_games": 7,
+      "draws": 57,
+      "draws_by_termination": {
+        "insufficient_material": 8,
+        "stalemate": 2,
+        "threefold_repetition": 47
+      },
+      "failed_conversions": 57,
+      "failed_conversions_by_termination": {
+        "insufficient_material": 8,
+        "stalemate": 2,
+        "threefold_repetition": 47
+      },
+      "games": 64,
+      "mean_decisive_plies": 7.857142857142857,
+      "mean_draw_plies": 24.666666666666668,
+      "mean_final_material_draws": 6.754385964912281,
+      "mean_peak_advantage_draws": 7.7368421052631575
+    },
+    "5": {
+      "decisive_games": 7,
+      "draws": 57,
+      "draws_by_termination": {
+        "insufficient_material": 12,
+        "stalemate": 1,
+        "threefold_repetition": 44
+      },
+      "failed_conversions": 57,
+      "failed_conversions_by_termination": {
+        "insufficient_material": 12,
+        "stalemate": 1,
+        "threefold_repetition": 44
+      },
+      "games": 64,
+      "mean_decisive_plies": 5.571428571428571,
+      "mean_draw_plies": 22.80701754385965,
+      "mean_final_material_draws": 5.701754385964913,
+      "mean_peak_advantage_draws": 7.035087719298246
+    },
+    "6": {
+      "decisive_games": 14,
+      "draws": 50,
+      "draws_by_termination": {
+        "insufficient_material": 8,
+        "stalemate": 3,
+        "threefold_repetition": 39
+      },
+      "failed_conversions": 50,
+      "failed_conversions_by_termination": {
+        "insufficient_material": 8,
+        "stalemate": 3,
+        "threefold_repetition": 39
+      },
+      "games": 64,
+      "mean_decisive_plies": 2.142857142857143,
+      "mean_draw_plies": 22.16,
+      "mean_final_material_draws": 6.12,
+      "mean_peak_advantage_draws": 7.08
+    },
+    "7": {
+      "decisive_games": 23,
+      "draws": 41,
+      "draws_by_termination": {
+        "insufficient_material": 5,
+        "threefold_repetition": 36
+      },
+      "failed_conversions": 41,
+      "failed_conversions_by_termination": {
+        "insufficient_material": 5,
+        "threefold_repetition": 36
+      },
+      "games": 64,
+      "mean_decisive_plies": 4.913043478260869,
+      "mean_draw_plies": 23.0,
+      "mean_final_material_draws": 6.634146341463414,
+      "mean_peak_advantage_draws": 7.439024390243903
+    }
+  },
+  "replay": "runs/f10-nearmate-pilot5/replay",
+  "window": 100
+}

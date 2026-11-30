@@ -1,0 +1,8 @@
+recur64 cuda-smoke
+device          : Cuda(0)
+config          : f10-laptop
+forward         : R=1 executed_blocks=8 finite=yes
+backward+adamw  : loss=2.315124 core_w 0.037805 -> 0.037509
+checkpoint      : step=1 core_w 0.037509 -> 0.037509 (delta 0.00e0)
+
+CUDA SMOKE: PASS

@@ -570,6 +570,31 @@ positions; 128 held-out final test untouched.
   validation-selected design.
 - Report: `docs/evidence/phase4/nearmate/pilot4/REPORT.md`.
 
+### F10/CUDA reference-gated pilot (2026-11-30)
+
+F10 9.8M-parameter replication of pilot 4 on the RTX 2050 4 GiB, same 134/314/345
+stages and 120/128 validation/test split, frozen F10 reference generating all
+self-play, 8 cycles x 64 games, 16 sims.
+
+- **CUDA/F10 infrastructure: PASS.** F10 `cuda-smoke` passed; peak VRAM ~1.15
+  GiB, GPU utilization 90-100%, temperature 67 C; 512 games in 5m24s. The
+  user-space NVRTC `lib` directory must be on `PATH` for the pilot guard.
+- **Data quality:** 226/512 decisive (44.14%), all stronger-side wins; clean
+  audits, 0 inference errors.
+- **Held-out: NO-GO.** Validation: F10 reference 20/120, best candidate 19/120;
+  no candidate beat the reference. Final test: selected candidate **21/128** vs
+  F10 reference **32/128**. The selected candidate loses mate-in-1/3 conversion
+  and produces 51 truncated and 44 insufficient-material games.
+- **Selection flaw:** the rule selected the best candidate even though all were
+  below the reference. A correct gate must allow "keep the reference".
+- **Training recipe:** F10 already validates below the reference after 46
+  updates; 3e-4 LR and ~7k positions overfit/degrade. Model capacity was not the
+  only bottleneck.
+- **Next:** a bounded F10 LR/dose sweep (3e-5, 7.5e-5, 1.5e-4; 1-2 cycles; 16-32
+  games/cycle; reference selectable). If no candidate beats the reference, stop
+  the near-mate training line.
+- Report: `docs/evidence/phase4/nearmate/pilot5/REPORT.md`.
+
 ## NOT RUN
 
 - P4.6 bounded qualification and the P4.7 R10 entry decision.

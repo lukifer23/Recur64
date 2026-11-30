@@ -1,0 +1,26 @@
+# F10 CUDA evaluation contract for near-mate validation/final tests.
+run_id = "f10-nearmate-eval"
+device = "cuda"
+precision = "fp32"
+recurrence = 1
+simulations_per_move = 16
+c_puct = 1.0
+temperature = 1.0
+argmax_after_ply = 0
+root_dirichlet_alpha = 0.3
+root_dirichlet_epsilon = 0.0
+ply_cap = 64
+
+[model]
+width = 384
+heads = 12
+ffn = 768
+input_blocks = 0
+core_blocks = 8
+output_blocks = 0
+squares = 64
+in_features = 119
+policy_dim = 128
+wdl_classes = 3
+promo_codes = 5
+rms_eps = 1e-5

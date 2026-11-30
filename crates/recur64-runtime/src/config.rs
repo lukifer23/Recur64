@@ -1851,6 +1851,39 @@ openings = ['{e4}']
         assert_eq!(id["promotion"]["snapshot_policy"], "frozenreference");
     }
 
+    #[test]
+    fn f10_nearmate_pilot5_config_is_valid() {
+        let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+        let cfg = RunConfig::from_toml_str(
+            &std::fs::read_to_string(root.join("configs/experiments/f10-nearmate-pilot5.toml"))
+                .unwrap(),
+        )
+        .unwrap();
+        assert_eq!(cfg.device, "cuda");
+        assert_eq!(cfg.model.width, 384);
+        assert_eq!(cfg.model.core_blocks, 8);
+        assert_eq!(cfg.recurrence, 1);
+        assert_eq!(cfg.snapshot_policy, SnapshotPolicy::FrozenReference);
+        assert_eq!(
+            cfg.reference_model_id.as_deref(),
+            Some("e581369ed4756126691b301f27d97b43a536eebc08687ad3aa44d7a755b8eb8f")
+        );
+        let stages = cfg.start_fens_stages.as_ref().unwrap();
+        assert_eq!(
+            stages.iter().map(|s| s.fens.len()).collect::<Vec<_>>(),
+            vec![134, 314, 345]
+        );
+        assert_eq!(stages.iter().map(|s| s.cycles).sum::<u32>(), cfg.cycles);
+        let eval = RunConfig::from_toml_str(
+            &std::fs::read_to_string(root.join("configs/experiments/f10-nearmate-eval.toml"))
+                .unwrap(),
+        )
+        .unwrap();
+        assert_eq!(eval.device, "cuda");
+        assert_eq!(eval.model.width, 384);
+        assert_eq!(eval.simulations_per_move, 16);
+    }
+
     /// P4.6 qualification: the smoke v2 contract over 10 cycles with the
     /// pre-registered health stops parsed and a non-binding cap.
     #[test]

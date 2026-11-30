@@ -1,0 +1,40 @@
+{
+  "stages": [
+    {
+      "stage": 0,
+      "cycles": 3,
+      "fens": 134,
+      "overlap_validation": 0,
+      "overlap_final_test": 0,
+      "in_source": 134,
+      "unique_keys": 134
+    },
+    {
+      "stage": 1,
+      "cycles": 3,
+      "fens": 314,
+      "overlap_validation": 0,
+      "overlap_final_test": 0,
+      "in_source": 314,
+      "unique_keys": 314
+    },
+    {
+      "stage": 2,
+      "cycles": 2,
+      "fens": 345,
+      "overlap_validation": 0,
+      "overlap_final_test": 0,
+      "in_source": 345,
+      "unique_keys": 345
+    }
+  ],
+  "stage_cycles_sum": 8,
+  "cycles": 8,
+  "validation": 120,
+  "final_test": 128,
+  "validation_test_overlap": 0,
+  "snapshot_policy": "frozenreference",
+  "fixed_updates_per_cycle": null,
+  "replay_reuse_target": 2.0,
+  "ok": true
+}

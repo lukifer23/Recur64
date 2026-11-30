@@ -1,0 +1,79 @@
+Recur64 F10/CUDA near-mate pilot 5 — exact commands (Linux, 2026-11-30)
+=========================================================================
+
+Setup:
+
+    export PATH="$HOME/.cargo/bin:$PATH"
+    export CUDA_PATH="$HOME/.local/share/Recur64/cuda/12.9.1"
+    # The pilot NVRTC guard scans PATH/CUDA_PATH/bin; the user-space NVRTC
+    # shared library lives in CUDA_PATH/lib, so add lib to PATH too.
+    export PATH="$CUDA_PATH/lib:$CUDA_PATH/bin:$PATH"
+    export LD_LIBRARY_PATH="$CUDA_PATH/lib:${LD_LIBRARY_PATH:-}"
+    cd $HOME/Projects/Recur64-nearmate
+
+Freeze the F10 step-0 reference (CPU build is sufficient; weights are
+backend-independent):
+
+    ./target/release/recur64 freeze-reference \
+        --config configs/experiments/f10-laptop-reference.toml \
+        --output runs/f10-laptop-reference
+
+Build the CUDA binary (the worktree target is separate from main):
+
+    cargo build --release -p recur64-cli --features cuda
+
+F10 graph smoke (actual 9.8M-parameter F10 model, batch-4 fixture):
+
+    ./target/release/recur64 cuda-smoke \
+        --config configs/experiments/f10-probe.toml \
+        --output runs/f10-nearmate-pilot5/cuda-smoke
+
+Gate (260 passed, 0 failed, 1 ignored):
+
+    cargo fmt --all --check
+    cargo clippy --workspace --all-targets
+    cargo test --workspace --release
+
+Reference-gated F10 pilot (8 cycles x 64 games; same 134/314/345 stages and
+120/128 validation/test split as pilot 4; frozen reference generates all
+self-play; per-cycle candidates saved):
+
+    ./target/release/recur64 pilot \
+        --config configs/experiments/f10-nearmate-pilot5.toml \
+        --run-dir runs/f10-nearmate-pilot5 --force
+
+Validation selection (F10, CUDA, 16 sims; 120 positions; reference + 8
+candidates):
+
+    for x in reference candidate-000 candidate-001 candidate-002 candidate-003 \
+             candidate-004 candidate-005 candidate-006 candidate-007; do
+      ./target/release/recur64 near-mate-baseline \
+        --positions docs/evidence/phase4/nearmate/pilot4/corpus/validation.jsonl \
+        --config configs/experiments/f10-nearmate-eval.toml \
+        --checkpoint runs/f10-nearmate-pilot5/checkpoints/$x \
+        --output runs/f10-nearmate-validation/$x.json \
+        --label f10-validation-$x \
+        --split held_out --positions-per-family 64 --ply-cap 32 --seed 0
+    done
+
+Final test (F10, CUDA, 16 sims; 128 untouched positions; selected candidate,
+reference, diagnostic candidate-000):
+
+    ./target/release/recur64 near-mate-baseline \
+        --positions docs/evidence/phase4/nearmate/pilot3/corpus/positions.jsonl \
+        --config configs/experiments/f10-nearmate-eval.toml \
+        --checkpoint runs/f10-nearmate-pilot5/checkpoints/candidate-004 \
+        --output runs/f10-nearmate-heldout/selected.json \
+        --label f10-heldout-selected \
+        --split held_out --positions-per-family 64 --ply-cap 32 --seed 0
+
+    ./target/release/recur64 near-mate-baseline \
+        --positions docs/evidence/phase4/nearmate/pilot3/corpus/positions.jsonl \
+        --config configs/experiments/f10-nearmate-eval.toml \
+        --checkpoint runs/f10-nearmate-pilot5/checkpoints/reference \
+        --output runs/f10-nearmate-heldout/reference.json \
+        --label f10-heldout-reference \
+        --split held_out --positions-per-family 64 --ply-cap 32 --seed 0
+
+No secrets, device UUIDs, serials or hostnames are recorded. Replay/checkpoints
+remain under the gitignored `runs/` tree.

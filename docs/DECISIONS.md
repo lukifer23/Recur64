@@ -1051,8 +1051,39 @@ Architecture decision records. Status values: **ACCEPTED**, **PENDING**,
   to F10/CUDA with the same reference-gated, validation-selected design and a
   validation/test split. Keep the 120/128 split.
 - **Tests:** `nearmate_pilot4_config_is_valid_and_reference_gated`; full
-  workspace gate (259 passed, 0 failed, 1 ignored).
+  workspace gate (260 passed, 0 failed, 1 ignored).
 - **Evidence:** `docs/evidence/phase4/nearmate/pilot4/`.
+
+## D60 - F10/CUDA near-mate replication: NO-GO; capacity is not the bottleneck
+
+- **Status:** EXPERIMENT (2026-11-30). F10/CUDA path **PASS**; training result
+  **NO-GO**. Do not run this exact design longer.
+- **Decision:**
+  - Replicate pilot 4 on F10 (9.8M params) and CUDA, with the same 134/314/345
+    stages, 120/128 validation/test split, reference-gated self-play, and
+    16-sim contract.
+  - The F10 step-0 reference `e581369e...` generates all self-play; the
+    candidate only trains. Per-cycle candidates are saved for validation.
+- **CUDA path:** F10 `cuda-smoke` PASS; pilot peak VRAM ~1.15 GiB, GPU
+  utilization 90-100%, 67 C, 512 games in 5m24s, clean audit, 0 inference
+  errors. The pilot NVRTC guard requires `CUDA_PATH/lib` on `PATH`; without it
+  the run refuses rather than silently falling back.
+- **Data quality:** 226/512 decisive (44.14%), all stronger-side wins.
+- **Held-out:** F10 reference **32/128**; selected candidate-004 **21/128**;
+  Micro reference 29/128; Micro selected 30/128; pilot-3 control 14/128.
+  Validation: reference 20/120, best candidate 19/120. No candidate beat the
+  reference; the selection rule nevertheless chose the best candidate. The
+  correct gate must allow keeping the reference.
+- **Why:** The F10 reference already validates below the reference after 46
+  updates; 3e-4 LR and ~7k positions overfit/degrade. F10 capacity does not fix
+  the training recipe. The selected candidate loses mate-in-1/3 conversion and
+  produces 51 truncated and 44 insufficient-material games.
+- **Next:** bounded F10 LR/dose sweep (3e-5, 7.5e-5, 1.5e-4; 1-2 cycles; 16-32
+  games/cycle; reference selectable). If no candidate beats the reference on
+  validation, keep the reference and stop the near-mate training line.
+- **Tests:** `f10_nearmate_pilot5_config_is_valid`; full workspace gate
+  (260 passed, 0 failed, 1 ignored).
+- **Evidence:** `docs/evidence/phase4/nearmate/pilot5/`.
 
 ## Rejected / deferred
 

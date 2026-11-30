@@ -88,6 +88,11 @@ Phase 4 so far:
   This preserves conversion but does not reach the +10-point GO threshold; the
   Micro model has reached its ceiling. See
   `docs/evidence/phase4/nearmate/pilot4/REPORT.md`.
+- **F10/CUDA replication (2026-11-30):** the F10 graph ran cleanly on the
+  RTX 2050 (1.15 GiB, 90–100% GPU) but training was **NO-GO**: selected
+  candidate **21/128** vs F10 reference **32/128**. Capacity is not the
+  bottleneck; the training recipe/validation gate is. See
+  `docs/evidence/phase4/nearmate/pilot5/REPORT.md`.
 - **Value-head diagnostics (partial):**
   - The value head is *calibrated* to its data and learns and unlearns
     within about 50 updates.

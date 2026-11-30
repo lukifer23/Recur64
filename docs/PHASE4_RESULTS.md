@@ -2578,3 +2578,43 @@ reference-gated, validation-selected design. Keep the 120/128
 validation/test split.
 
 Report and evidence: `docs/evidence/phase4/nearmate/pilot4/`.
+
+## F10/CUDA reference-gated near-mate pilot (2026-11-30; NO-GO)
+
+F10 (width 384, 12 heads, 8 core blocks, 9.8M parameters) on the RTX 2050
+4 GiB, the same 134/314/345 stages and 120/128 validation/test split as pilot
+4, a frozen F10 step-0 reference `e581369e...` generating all self-play, 16
+sims, 8 cycles x 64 games, reuse-target budget.
+
+**CUDA/F10 path (MEASURED).** `cuda-smoke` passed the actual F10 graph. Pilot
+peak VRAM ~1.15 GiB, GPU utilization 90-100%, 67 C, 512 games in 5m24s, clean
+512-game replay audit, 0 inference errors. The pilot NVRTC guard requires the
+user-space `CUDA_PATH/lib` on `PATH`; without it the run refuses before any
+fallback.
+
+**Data quality.** 226/512 decisive (44.14%), all stronger-side wins; 233
+threefold, 41 insufficient-material, 12 stalemate draws.
+
+**Held-out (128 positions, 16 sims).**
+
+| checkpoint | delivered / 128 |
+|---|---:|
+| F10 reference | **32 (25.00%)** |
+| selected candidate-004 | **21 (16.41%)** |
+| Micro reference (pilot 4) | 29 (22.66%) |
+| Micro selected (pilot 4) | 30 (23.44%) |
+| pilot-3 control final | 14 (10.94%) |
+
+Validation: F10 reference 20/120; best candidate 19/120. No candidate beat the
+reference on validation, but the pre-registered rule still selected the best
+candidate. Final: **NO-GO** — 21 < 32. The selected candidate loses mate-in-1/3
+conversion and produces 51 truncated and 44 insufficient-material games.
+
+**Reading.** The F10 path and capacity are not the bottleneck. Training on this
+data at 3e-4 LR and 421 updates degrades even F10; the reference is the best
+model. The validation gate must allow "keep the reference". The next bounded
+test is an F10 LR/dose sweep (3e-5, 7.5e-5, 1.5e-4; 1-2 cycles; 16-32
+games/cycle; reference selectable). If no candidate beats the reference, stop
+the near-mate training line.
+
+Report and evidence: `docs/evidence/phase4/nearmate/pilot5/`.
