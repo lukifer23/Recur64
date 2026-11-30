@@ -25,12 +25,14 @@ batch 16, and the same replay/learner settings. Only the start source differs.
 
 | run | start source | identity |
 |---|---|---|
-| treatment | all 48 train FENs from `positions.jsonl`, fraction 1.0 | `start_fens_v1`, digest `b7d28e41...` |
+| treatment | drawn from the 48 train FENs in `positions.jsonl`, fraction 1.0 | `start_fens_v1`, digest `b7d28e41...` |
 | control | D51 `endgame_curriculum_v1`, KQvK/KRvK, fraction 1.0 | seed `20261129` |
 
 The treatment config contains exactly the 48 train FENs: 24 KQvK + 24 KRvK,
-0 held-out FENs, 0 unknown FENs (`start-audit.json`). The held-out 16 were not
-used. The control uses the existing D51 generator, not the near-mate verifier.
+0 held-out FENs, 0 unknown FENs (`start-audit.json`). The 32 treatment games
+sample this set deterministically by global game id; not every FEN is
+necessarily used, and no held-out FEN is reachable. The control uses the
+existing D51 generator, not the near-mate verifier.
 
 ## Results
 
