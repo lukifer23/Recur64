@@ -2618,3 +2618,37 @@ games/cycle; reference selectable). If no candidate beats the reference, stop
 the near-mate training line.
 
 Report and evidence: `docs/evidence/phase4/nearmate/pilot5/`.
+
+## F10 LR/dose sweep and low-dose scaling (2026-11-30; NO-GO, line closed)
+
+Six reference-gated F10 arms (3 cycles x 32 games, stages 1/1/1, LR
+3e-5/7.5e-5/1.5e-4, 8/16 updates/cycle, 16 sims):
+
+| LR | updates | validation /120 |
+|---|---:|---:|
+| 3e-5 | 8 | **21** |
+| 3e-5 | 16 | 16 |
+| 7.5e-5 | 8 | 16 |
+| 7.5e-5 | 16 | 11 |
+| 1.5e-4 | 8 | 16 |
+| 1.5e-4 | 16 | 14 |
+| F10 reference | — | **20** |
+
+Only 3e-5/u8 exceeded the reference, by one game. Its 128 final test was
+**31/128** vs reference **32/128** — a tie, not a gain. The sweep data is
+reference-generated: 96 games, 1,321 positions, 43 decisive (44.79%), clean
+audits, 0 errors.
+
+Scaling the safe 3e-5/u8 recipe to 8 cycles x 64 games (64 updates total)
+failed validation: **11/120** vs reference 20/120. Per the pre-registered
+addendum, no final test was run.
+
+**Verdict: NO-GO. The near-mate training line is closed.** The data premise is
+valid; the learner damages the F10 reference at every tested dose. The safe
+short recipe only ties the reference and does not scale. More LR/dose tuning or
+more of the same data is not justified. A future revisit needs a different
+objective/data pipeline (conversion-aware validation selection, only-won
+labels, or a different learner). The F10 reference remains the best model:
+32/128.
+
+Report and evidence: `docs/evidence/phase4/nearmate/pilot6/`.

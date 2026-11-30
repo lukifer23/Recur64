@@ -1884,6 +1884,60 @@ openings = ['{e4}']
         assert_eq!(eval.simulations_per_move, 16);
     }
 
+    #[test]
+    fn f10_nearmate_lowdose_config_is_valid() {
+        let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+        let cfg = RunConfig::from_toml_str(
+            &std::fs::read_to_string(root.join("configs/experiments/f10-nearmate-lowdose.toml"))
+                .unwrap(),
+        )
+        .unwrap();
+        assert_eq!(cfg.device, "cuda");
+        assert_eq!(cfg.model.width, 384);
+        assert_eq!(cfg.cycles, 8);
+        assert_eq!(cfg.games_per_cycle, Some(64));
+        assert_eq!(cfg.max_updates, 8);
+        assert_eq!(cfg.lr, 3e-5);
+        assert_eq!(cfg.snapshot_policy, SnapshotPolicy::FrozenReference);
+        let stages = cfg.start_fens_stages.as_ref().unwrap();
+        assert_eq!(
+            stages.iter().map(|s| s.cycles).collect::<Vec<_>>(),
+            vec![3, 3, 2]
+        );
+        assert_eq!(stages.iter().map(|s| s.cycles).sum::<u32>(), cfg.cycles);
+    }
+
+    #[test]
+    fn f10_nearmate_sweep_configs_are_valid() {
+        let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+        let configs = root.join("configs/experiments");
+        let mut seen = 0;
+        for entry in std::fs::read_dir(&configs).unwrap() {
+            let path = entry.unwrap().path();
+            let name = path.file_name().unwrap().to_string_lossy();
+            if !name.starts_with("f10-nearmate-sweep-") {
+                continue;
+            }
+            let cfg = RunConfig::from_toml_str(&std::fs::read_to_string(&path).unwrap())
+                .unwrap_or_else(|e| panic!("{}: {e}", path.display()));
+            assert_eq!(cfg.device, "cuda");
+            assert_eq!(cfg.model.width, 384);
+            assert_eq!(cfg.model.core_blocks, 8);
+            assert_eq!(cfg.cycles, 3);
+            assert_eq!(cfg.games_per_cycle, Some(32));
+            assert!(matches!(cfg.max_updates, 8 | 16));
+            assert_eq!(cfg.snapshot_policy, SnapshotPolicy::FrozenReference);
+            let stages = cfg.start_fens_stages.as_ref().unwrap();
+            assert_eq!(stages.iter().map(|s| s.cycles).sum::<u32>(), 3);
+            assert_eq!(
+                stages.iter().map(|s| s.fens.len()).collect::<Vec<_>>(),
+                vec![134, 314, 345]
+            );
+            seen += 1;
+        }
+        assert_eq!(seen, 6, "expected six F10 LR/dose sweep configs");
+    }
+
     /// P4.6 qualification: the smoke v2 contract over 10 cycles with the
     /// pre-registered health stops parsed and a non-binding cap.
     #[test]

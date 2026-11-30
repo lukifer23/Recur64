@@ -595,6 +595,23 @@ self-play, 8 cycles x 64 games, 16 sims.
   the near-mate training line.
 - Report: `docs/evidence/phase4/nearmate/pilot5/REPORT.md`.
 
+### F10 LR/dose sweep and low-dose scaling (2026-11-30) — line closed
+
+Six reference-gated F10 arms, 3 cycles x 32 games, LR 3e-5/7.5e-5/1.5e-4 and
+8/16 updates/cycle. Validation (120): reference **20**; LR 3e-5/u8 **21**; all
+others 11-16. The only above-reference arm's final test was **31/128** vs
+reference **32/128** — a tie, not a gain.
+
+Scaling the safe 3e-5/u8 recipe to 8 cycles x 64 games failed validation
+**11/120** vs reference 20/120; per the pre-registered addendum, no final test
+was run.
+
+- **NO-GO. The near-mate training line is closed.** The verified data is
+  retained; the learner damages the reference at every tested dose.
+- A future revisit needs a different objective/data pipeline, not more of this
+  recipe. F10 reference remains the best model: 32/128.
+- Report: `docs/evidence/phase4/nearmate/pilot6/REPORT.md`.
+
 ## NOT RUN
 
 - P4.6 bounded qualification and the P4.7 R10 entry decision.

@@ -1,0 +1,73 @@
+{
+  "header": {
+    "replay_schema_version": 1,
+    "observation_version": 1,
+    "action_version": 1,
+    "rules_profile_version": 1,
+    "run_id": "f10-nearmate-lowdose",
+    "model_id": "e581369ed4756126691b301f27d97b43a536eebc08687ad3aa44d7a755b8eb8f",
+    "git_revision": "af6f47ee976246396f3b99a27d713e9689f1bb17-dirty",
+    "backend": "cuda (fp32)",
+    "precision": "fp32"
+  },
+  "shards": [
+    {
+      "file": "shard-000000.r64shard",
+      "games": 64,
+      "positions": 361,
+      "bytes": 29527,
+      "crc32": 2120797437
+    },
+    {
+      "file": "shard-000001.r64shard",
+      "games": 64,
+      "positions": 263,
+      "bytes": 22342,
+      "crc32": 464685185
+    },
+    {
+      "file": "shard-000002.r64shard",
+      "games": 64,
+      "positions": 171,
+      "bytes": 16082,
+      "crc32": 2617804483
+    },
+    {
+      "file": "shard-000003.r64shard",
+      "games": 64,
+      "positions": 1274,
+      "bytes": 95004,
+      "crc32": 4079938443
+    },
+    {
+      "file": "shard-000004.r64shard",
+      "games": 64,
+      "positions": 1461,
+      "bytes": 108596,
+      "crc32": 3725826416
+    },
+    {
+      "file": "shard-000005.r64shard",
+      "games": 64,
+      "positions": 1339,
+      "bytes": 100308,
+      "crc32": 1780223512
+    },
+    {
+      "file": "shard-000006.r64shard",
+      "games": 64,
+      "positions": 1138,
+      "bytes": 84296,
+      "crc32": 1035436608
+    },
+    {
+      "file": "shard-000007.r64shard",
+      "games": 64,
+      "positions": 1056,
+      "bytes": 78730,
+      "crc32": 1203812685
+    }
+  ],
+  "games": 512,
+  "bytes": 534885
+}

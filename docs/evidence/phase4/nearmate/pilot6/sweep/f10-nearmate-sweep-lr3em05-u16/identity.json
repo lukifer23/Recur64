@@ -1,0 +1,92 @@
+{
+  "run_id": "f10-nearmate-sweep-lr3em05-u16",
+  "scientific_config_hash": "20fbb546632c980f6a2abf25981f0bcc9c2f886841828db551e976501a90e2a8",
+  "resolved_config_hash": "27d54c522dfbfe763759e86249badee61328bd414b3b28452dd59484180af64b",
+  "scientific_identity": {
+    "collection": {
+      "games_per_cycle": 32,
+      "seed_policy": "base_seed_plus_global_game_id_v1"
+    },
+    "evaluation": {
+      "arena_games": 8,
+      "arena_tree_policy": "root_player_v1",
+      "opening_suite_digest": "66d6dcf5cd805f3283c2d7a6d38305bdbdb3d3ae4b87585b46b596eaa78e327c"
+    },
+    "identity_version": 4,
+    "model": {
+      "core_blocks": 8,
+      "ffn": 768,
+      "heads": 12,
+      "in_features": 119,
+      "input_blocks": 0,
+      "output_blocks": 0,
+      "policy_dim": 128,
+      "promo_codes": 5,
+      "rms_eps": 0.00001,
+      "squares": 64,
+      "wdl_classes": 3,
+      "width": 384
+    },
+    "model_head_version": 2,
+    "optimizer": "adamw-v1:burn=0.21.0,beta1=0.9,beta2=0.999,eps=1e-5,weight_decay=1e-4,cautious_wd=false,amsgrad=false,clip=per_parameter_l2_norm@1.0,grad_reduction=example_weighted_mean_over_effective_batch",
+    "precision": "fp32",
+    "promotion": {
+      "min_decisive_games": 4,
+      "rule": "conservative-v2:audit_ok,inference_errors=0,updates>0,finite_metrics,achieved_reuse>=0.8*target,decisive>=min_decisive,parent_score>0.5,parent_score>=floor",
+      "score_floor": 0.5,
+      "snapshot_policy": "frozenreference"
+    },
+    "recurrence": 1,
+    "reference_model_id": "e581369ed4756126691b301f27d97b43a536eebc08687ad3aa44d7a755b8eb8f",
+    "replay": {
+      "max_positions": 500000,
+      "sampler": "shard_recency_weight_index_plus_1_v1",
+      "shard_max_games": 64
+    },
+    "search": {
+      "argmax_after_ply": 0,
+      "c_puct": 1.0,
+      "ply_cap": 64,
+      "root_dirichlet_alpha": 0.30000001192092896,
+      "root_dirichlet_epsilon": 0.0,
+      "simulations_per_move": 16,
+      "start_fen": null,
+      "temperature": 1.0
+    },
+    "seed": 20261206,
+    "start_fens_stages": {
+      "count": 3,
+      "cycles": 3,
+      "digest": "8d9417285fa6a43c2c6c3b12222be3dd56434513013711ce5fd898d717da7758",
+      "stages": [
+        {
+          "count": 134,
+          "cycles": 1
+        },
+        {
+          "count": 314,
+          "cycles": 1
+        },
+        {
+          "count": 345,
+          "cycles": 1
+        }
+      ],
+      "version": "start_fens_stages_v1"
+    },
+    "trainer_policy": "continuous",
+    "training": {
+      "effective_batch": 16,
+      "lr": 0.00003,
+      "planned_updates": 48,
+      "replay_reuse_target": 2.0,
+      "warmup_updates": 4
+    }
+  },
+  "reference_model_id": "e581369ed4756126691b301f27d97b43a536eebc08687ad3aa44d7a755b8eb8f",
+  "reference_source": "runs/f10-laptop-reference",
+  "opening_suite_digest": "66d6dcf5cd805f3283c2d7a6d38305bdbdb3d3ae4b87585b46b596eaa78e327c",
+  "promotion_rule": "conservative-v2:audit_ok,inference_errors=0,updates>0,finite_metrics,achieved_reuse>=0.8*target,decisive>=min_decisive,parent_score>0.5,parent_score>=floor",
+  "git_revision": "af6f47ee976246396f3b99a27d713e9689f1bb17-dirty",
+  "git_branch": "experiment/nearmate-feasibility"
+}

@@ -93,6 +93,12 @@ Phase 4 so far:
   candidate **21/128** vs F10 reference **32/128**. Capacity is not the
   bottleneck; the training recipe/validation gate is. See
   `docs/evidence/phase4/nearmate/pilot5/REPORT.md`.
+- **F10 LR/dose sweep (2026-11-30):** the only safe arm (3e-5, 8 updates/cycle,
+  3 cycles) tied the F10 reference on the final test (31/128 vs 32/128) and
+  failed to scale (low-dose 8×64 validation 11/120 vs reference 20/120).
+  **The near-mate training line is closed.** The verified data is retained; a
+  future revisit needs a different objective/data pipeline. See
+  `docs/evidence/phase4/nearmate/pilot6/REPORT.md`.
 - **Value-head diagnostics (partial):**
   - The value head is *calibrated* to its data and learns and unlearns
     within about 50 updates.

@@ -1085,6 +1085,35 @@ Architecture decision records. Status values: **ACCEPTED**, **PENDING**,
   (260 passed, 0 failed, 1 ignored).
 - **Evidence:** `docs/evidence/phase4/nearmate/pilot5/`.
 
+## D61 - F10 LR/dose sweep and low-dose scaling: NO-GO; close the near-mate training line
+
+- **Status:** EXPERIMENT (2026-11-30). **The near-mate training line is
+  closed.** The verified data is retained; the learner cannot improve the F10
+  reference with this design.
+- **Sweep:** six F10/CUDA arms, reference-gated self-play, 3 cycles x 32 games,
+  stages 1/1/1, max updates 8/16, LR 3e-5/7.5e-5/1.5e-4.
+  - Validation (120): reference **20**; LR 3e-5/u8 **21**; all others 11-16.
+  - The only above-reference arm (3e-5/u8) final test **31/128** vs reference
+    **32/128**: preservation/tie, not improvement.
+- **Low-dose scaling:** the safe 3e-5/u8 recipe at 8 cycles x 64 games (64
+  updates total) validated **11/120** vs reference 20/120. Per the addendum,
+  no final test was run.
+- **Data:** reference-generated; 226/512 decisive (44.14%) in the full run;
+  clean audits, 0 inference errors. F10 GPU path: ~1.15 GiB VRAM, 90-100%
+  utilization.
+- **Conclusion:** the data premise is valid; the learner damages the reference
+  at every tested dose. The safe corner (3e-5, 8 updates/cycle, 3 cycles) only
+  ties it and does not scale. More LR/dose tuning or more of the same data is
+  not justified.
+- **Next:** close the line. A future revisit needs a different objective/data
+  pipeline (e.g., conversion-aware validation-selected objective, only-won
+  labels, or a different learner), not another run of this recipe. F10
+  reference remains the best model: 32/128.
+- **Tests:** `f10_nearmate_sweep_configs_are_valid`,
+  `f10_nearmate_lowdose_config_is_valid`; full workspace gate
+  (262 passed, 0 failed, 1 ignored).
+- **Evidence:** `docs/evidence/phase4/nearmate/pilot6/`.
+
 ## Rejected / deferred
 
 - **tch-rs**, **Candle**: deferred fallbacks (see `ARCHITECTURE.md`).

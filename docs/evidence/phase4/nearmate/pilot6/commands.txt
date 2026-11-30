@@ -1,0 +1,72 @@
+Recur64 F10 LR/dose sweep + low-dose scaling (pilot 6) — commands
+=================================================================
+
+Setup:
+
+    export PATH="$HOME/.cargo/bin:$PATH"
+    export CUDA_PATH="$HOME/.local/share/Recur64/cuda/12.9.1"
+    export PATH="$CUDA_PATH/lib:$CUDA_PATH/bin:$PATH"
+    export LD_LIBRARY_PATH="$CUDA_PATH/lib:${LD_LIBRARY_PATH:-}"
+    cd $HOME/Projects/Recur64-nearmate
+
+Build the CUDA binary (rebuild after any CPU feature build, or the pilot
+refuses with "CUDA support is not compiled"):
+
+    cargo build --release -p recur64-cli --features cuda
+
+Six-arm sweep (LR x max updates/cycle; 3 cycles x 32 games; frozen F10
+reference generates all self-play):
+
+    for cfg in configs/experiments/f10-nearmate-sweep-*.toml; do
+      name=$(basename "$cfg" .toml)
+      ./target/release/recur64 pilot --config "$cfg" \
+        --run-dir "runs/$name" --force
+    done
+
+Validation of every final candidate (120 positions, F10, 16 sims):
+
+    for d in runs/f10-nearmate-sweep-*; do
+      name=$(basename "$d")
+      ./target/release/recur64 near-mate-baseline \
+        --positions docs/evidence/phase4/nearmate/pilot4/corpus/validation.jsonl \
+        --config configs/experiments/f10-nearmate-eval.toml \
+        --checkpoint "$d/checkpoints/candidate" \
+        --output "runs/f10-nearmate-sweep-validation/$name.json" \
+        --label "sweep-$name" --split held_out --positions-per-family 64 \
+        --ply-cap 32 --seed 0
+    done
+
+Final test for the only arm above the reference (3e-5, 8 updates/cycle):
+
+    ./target/release/recur64 near-mate-baseline \
+      --positions docs/evidence/phase4/nearmate/pilot3/corpus/positions.jsonl \
+      --config configs/experiments/f10-nearmate-eval.toml \
+      --checkpoint runs/f10-nearmate-sweep-lr3em05-u8/checkpoints/candidate \
+      --output runs/f10-nearmate-sweep-heldout/selected.json \
+      --label sweep-heldout-lr3em05-u8 \
+      --split held_out --positions-per-family 64 --ply-cap 32 --seed 0
+
+Low-dose scaling run (3e-5, 8 updates/cycle, 8 cycles x 64 games):
+
+    ./target/release/recur64 pilot \
+      --config configs/experiments/f10-nearmate-lowdose.toml \
+      --run-dir runs/f10-nearmate-lowdose --force
+
+Low-dose validation (the addendum stops if <= reference 20/120):
+
+    ./target/release/recur64 near-mate-baseline \
+      --positions docs/evidence/phase4/nearmate/pilot4/corpus/validation.jsonl \
+      --config configs/experiments/f10-nearmate-eval.toml \
+      --checkpoint runs/f10-nearmate-lowdose/checkpoints/candidate \
+      --output runs/f10-nearmate-lowdose-validation/final.json \
+      --label lowdose-final --split held_out --positions-per-family 64 \
+      --ply-cap 32 --seed 0
+
+Gate:
+
+    cargo fmt --all --check
+    cargo clippy --workspace --all-targets
+    cargo test --workspace --release
+
+No secrets, device UUIDs, serials or hostnames are recorded. Replay/checkpoints
+remain under the gitignored `runs/` tree.

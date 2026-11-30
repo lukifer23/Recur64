@@ -1,0 +1,38 @@
+{
+  "header": {
+    "replay_schema_version": 1,
+    "observation_version": 1,
+    "action_version": 1,
+    "rules_profile_version": 1,
+    "run_id": "f10-nearmate-sweep-lr0p00015-u8",
+    "model_id": "e581369ed4756126691b301f27d97b43a536eebc08687ad3aa44d7a755b8eb8f",
+    "git_revision": "af6f47ee976246396f3b99a27d713e9689f1bb17-dirty",
+    "backend": "cuda (fp32)",
+    "precision": "fp32"
+  },
+  "shards": [
+    {
+      "file": "shard-000000.r64shard",
+      "games": 32,
+      "positions": 255,
+      "bytes": 20310,
+      "crc32": 3870229576
+    },
+    {
+      "file": "shard-000001.r64shard",
+      "games": 32,
+      "positions": 680,
+      "bytes": 50303,
+      "crc32": 4123717859
+    },
+    {
+      "file": "shard-000002.r64shard",
+      "games": 32,
+      "positions": 386,
+      "bytes": 29082,
+      "crc32": 335559182
+    }
+  ],
+  "games": 96,
+  "bytes": 99695
+}
