@@ -144,7 +144,9 @@ fn start_subsets(cfg: &RunConfig, records: &[GameRecord]) -> (StartSubset, Optio
             standard.push(r);
         }
     }
-    let enabled = cfg.endgame_curriculum.is_some() || cfg.start_fens.is_some();
+    let enabled = cfg.endgame_curriculum.is_some()
+        || cfg.start_fens.is_some()
+        || cfg.start_fens_stages.is_some();
     (standard.finish(), enabled.then(|| curriculum.finish()))
 }
 
@@ -419,6 +421,19 @@ pub(crate) fn collect_parallel_diag(
         }
         None => None,
     };
+    let start_fens_stages = match &cfg.start_fens_stages {
+        Some(_) => {
+            let stages = cfg.start_fens_stages_positions()?;
+            anyhow::ensure!(!stages.is_empty(), "start_fens_stages must not be empty");
+            Some(std::sync::Arc::new(stages))
+        }
+        None => None,
+    };
+    let cycle = if games_total > 0 {
+        game_id_base / games_total as u64
+    } else {
+        0
+    };
     let next = std::sync::atomic::AtomicU64::new(0);
     let mut records: Vec<GameRecord> = Vec::new();
 
@@ -431,6 +446,7 @@ pub(crate) fn collect_parallel_diag(
             let seed = cfg.seed;
             let start_state = start_state.clone();
             let start_fens = start_fens.clone();
+            let start_fens_stages = start_fens_stages.clone();
             let next = &next;
             let (diag_all, diag_trainable) = (&diag_all, &diag_trainable);
             handles.push(scope.spawn(move || {
@@ -462,6 +478,14 @@ pub(crate) fn collect_parallel_diag(
                                     continue;
                                 }
                             }
+                        } else {
+                            start_state.clone()
+                        }
+                    } else if let Some(stages) = &start_fens_stages {
+                        if cfg.is_start_fens_game(game_id) {
+                            let stage = cfg.fens_stage_for_cycle(cycle);
+                            let fens = &stages[stage];
+                            fens[start_fens_index(seed, game_id, fens.len())].clone()
                         } else {
                             start_state.clone()
                         }
@@ -980,6 +1004,46 @@ mod collection_tests {
         );
         assert_eq!(m.standard_start.games, 0);
         assert_eq!(m.curriculum.expect("curriculum subset").games, 8);
+    }
+
+    #[test]
+    fn staged_start_fens_select_by_cycle() {
+        let mut config = cfg();
+        config.cycles = 2;
+        config.games_per_cycle = Some(2);
+        config.concurrent_games = Some(2);
+        config.cpu_workers = 2;
+        config.simulations_per_move = 4;
+        config.ply_cap = 16;
+        let kq = "8/8/8/4k3/8/8/3Q4/4K3 w - - 0 1";
+        let kr = "8/8/8/4k3/8/8/3R4/4K3 w - - 0 1";
+        config.start_fens_stages = Some(vec![
+            crate::config::StartFensStage {
+                cycles: 1,
+                fens: vec![kq.into()],
+            },
+            crate::config::StartFensStage {
+                cycles: 1,
+                fens: vec![kr.into()],
+            },
+        ]);
+        let ev = recur64_search::FixedEvaluator::uniform(0.0);
+        let deadline = Instant::now() + Duration::from_secs(60);
+        let (cycle0, _) =
+            collect_parallel_diag(&config, &ev, &CancelToken::new(), deadline, 0).unwrap();
+        let (cycle1, _) =
+            collect_parallel_diag(&config, &ev, &CancelToken::new(), deadline, 2).unwrap();
+        assert_eq!(cycle0.len(), 2);
+        assert_eq!(cycle1.len(), 2);
+        assert!(cycle0.iter().all(|r| r.start_fen == kq));
+        assert!(cycle1.iter().all(|r| r.start_fen == kr));
+        let m = selfplay_metrics(
+            &config,
+            &cycle0,
+            crate::inference::InferenceMetrics::default().snapshot(),
+        );
+        assert_eq!(m.standard_start.games, 0);
+        assert_eq!(m.curriculum.expect("curriculum subset").games, 2);
     }
 
     #[test]

@@ -11,6 +11,20 @@ pub const SELFPLAY_SEED_POLICY: &str = "base_seed_plus_global_game_id_v1";
 /// near-mate train positions). A new identity only when enabled.
 pub const START_FENS_VERSION: &str = "start_fens_v1";
 
+/// Identity of a staged fixed start set for a reverse curriculum. Stage k is
+/// selected by the pilot cycle; a new identity only when enabled.
+pub const START_FENS_STAGES_VERSION: &str = "start_fens_stages_v1";
+
+/// One stage of a fixed-start reverse curriculum.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct StartFensStage {
+    /// Pilot cycles covered by this stage.
+    pub cycles: u32,
+    /// Start FENs for those cycles.
+    pub fens: Vec<String>,
+}
+
 use recur64_model::config::{DeviceKind, ModelConfig, Precision};
 
 fn default_recurrence() -> usize {
@@ -110,6 +124,12 @@ pub enum SnapshotPolicy {
     Conservative,
     /// Always keep the initial reference as the self-play snapshot.
     FrozenReference,
+    /// Experimental: use each cycle's candidate as the next self-play
+    /// snapshot even when the arena is uninformative. The arena and health
+    /// gates are still recorded, but they do not gate the snapshot. This is a
+    /// new identity and is not a mainline default.
+    #[serde(rename = "always_candidate")]
+    AlwaysCandidate,
 }
 
 /// What happens to the learner state when a candidate is held (D48).
@@ -275,6 +295,11 @@ pub struct RunConfig {
     /// Share of games started from `start_fens`, in (0, 1]. Default 1.0.
     #[serde(default = "default_start_fens_fraction")]
     pub start_fens_fraction: f64,
+    /// Optional staged fixed starts for a reverse curriculum. Stage boundaries
+    /// are pilot cycles; the sum of stage `cycles` must equal `cycles`.
+    /// Cannot be combined with `start_fens`, `start_fen` or `endgame_curriculum`.
+    #[serde(default)]
+    pub start_fens_stages: Option<Vec<StartFensStage>>,
 
     // --- Phase 3 ---
     /// Number of bounded collect/train/evaluate cycles in a `pilot` run.
@@ -639,6 +664,18 @@ impl RunConfig {
                 "fraction": self.start_fens_fraction,
             });
         }
+        if let Some(stages) = &self.start_fens_stages {
+            identity["start_fens_stages"] = serde_json::json!({
+                "version": START_FENS_STAGES_VERSION,
+                "count": stages.len(),
+                "cycles": self.cycles,
+                "digest": self.start_fens_stages_digest()?,
+                "stages": stages.iter().map(|s| serde_json::json!({
+                    "cycles": s.cycles,
+                    "count": s.fens.len(),
+                })).collect::<Vec<_>>(),
+            });
+        }
         // A fixed update budget is a new identity only when enabled.
         if let Some(fixed) = self.fixed_updates_per_cycle {
             identity["training"]["fixed_updates_per_cycle"] = serde_json::json!(fixed);
@@ -711,8 +748,67 @@ impl RunConfig {
         Ok(format!("{:x}", h.finalize()))
     }
 
+    /// Parse the staged fixed start FENs. Empty when not enabled.
+    pub fn start_fens_stages_positions(&self) -> anyhow::Result<Vec<Vec<recur64_core::GameState>>> {
+        let Some(stages) = &self.start_fens_stages else {
+            return Ok(Vec::new());
+        };
+        stages
+            .iter()
+            .enumerate()
+            .map(|(stage, s)| {
+                s.fens
+                    .iter()
+                    .enumerate()
+                    .map(|(i, fen)| {
+                        recur64_core::GameState::from_fen(fen).map_err(|e| {
+                            anyhow::anyhow!("start_fens_stages[{stage}].fens[{i}] {fen:?}: {e}")
+                        })
+                    })
+                    .collect()
+            })
+            .collect()
+    }
+
+    /// Stable digest of the ordered staged start sets (part of the identity).
+    pub fn start_fens_stages_digest(&self) -> anyhow::Result<String> {
+        use sha2::{Digest, Sha256};
+        let Some(stages) = &self.start_fens_stages else {
+            anyhow::bail!("start_fens_stages is not enabled");
+        };
+        let mut h = Sha256::new();
+        h.update(START_FENS_STAGES_VERSION.as_bytes());
+        for stage in stages {
+            h.update(b"\ncycles=");
+            h.update(stage.cycles.to_le_bytes());
+            for fen in &stage.fens {
+                h.update(b"\n");
+                h.update(fen.as_bytes());
+            }
+        }
+        Ok(format!("{:x}", h.finalize()))
+    }
+
+    /// Stage index for pilot `cycle`; clamps to the last stage at the end.
+    pub fn fens_stage_for_cycle(&self, cycle: u64) -> usize {
+        let Some(stages) = &self.start_fens_stages else {
+            return 0;
+        };
+        let mut end = 0u64;
+        for (i, stage) in stages.iter().enumerate() {
+            end += stage.cycles as u64;
+            if cycle < end {
+                return i;
+            }
+        }
+        stages.len().saturating_sub(1)
+    }
+
     /// Whether global game `game_id` starts from the configured start set.
     pub fn is_start_fens_game(&self, game_id: u64) -> bool {
+        if self.start_fens_stages.is_some() {
+            return true;
+        }
         if self.start_fens.is_none() {
             return false;
         }
@@ -773,6 +869,50 @@ impl RunConfig {
                 self.start_fens.is_none(),
                 "endgame_curriculum cannot be combined with start_fens"
             );
+            anyhow::ensure!(
+                self.start_fens_stages.is_none(),
+                "endgame_curriculum cannot be combined with start_fens_stages"
+            );
+        }
+        if let Some(stages) = &self.start_fens_stages {
+            anyhow::ensure!(!stages.is_empty(), "start_fens_stages must not be empty");
+            let total: u32 = stages.iter().map(|s| s.cycles).sum();
+            anyhow::ensure!(
+                total == self.cycles,
+                "start_fens_stages cycles sum to {total}, expected cycles = {}",
+                self.cycles
+            );
+            for (i, stage) in stages.iter().enumerate() {
+                anyhow::ensure!(
+                    stage.cycles > 0,
+                    "start_fens_stages[{i}].cycles must be > 0"
+                );
+                anyhow::ensure!(
+                    !stage.fens.is_empty(),
+                    "start_fens_stages[{i}].fens must not be empty"
+                );
+            }
+            anyhow::ensure!(
+                self.start_fen.is_none(),
+                "start_fens_stages cannot be combined with start_fen"
+            );
+            anyhow::ensure!(
+                self.start_fens.is_none(),
+                "start_fens_stages cannot be combined with start_fens"
+            );
+            anyhow::ensure!(
+                self.endgame_curriculum.is_none(),
+                "start_fens_stages cannot be combined with endgame_curriculum"
+            );
+            for (stage, positions) in self.start_fens_stages_positions()?.iter().enumerate() {
+                for (i, state) in positions.iter().enumerate() {
+                    anyhow::ensure!(
+                        state.termination().is_none(),
+                        "start_fens_stages[{stage}].fens[{i}] is terminal ({:?})",
+                        state.termination()
+                    );
+                }
+            }
         }
         if let Some(fens) = &self.start_fens {
             anyhow::ensure!(!fens.is_empty(), "start_fens must not be empty");
@@ -788,6 +928,10 @@ impl RunConfig {
             anyhow::ensure!(
                 self.endgame_curriculum.is_none(),
                 "start_fens cannot be combined with endgame_curriculum"
+            );
+            anyhow::ensure!(
+                self.start_fens_stages.is_none(),
+                "start_fens cannot be combined with start_fens_stages"
             );
             for (i, state) in self.start_fens_positions()?.iter().enumerate() {
                 anyhow::ensure!(
@@ -1553,6 +1697,129 @@ openings = ['{e4}']
             treat.scientific_config_hash().unwrap(),
             control.scientific_config_hash().unwrap()
         );
+    }
+
+    #[test]
+    fn start_fens_stages_are_validated_and_new_identity() {
+        let kq = "8/8/8/4k3/8/8/3Q4/4K3 w - - 0 1";
+        let kr = "8/8/8/4k3/8/8/3R4/4K3 w - - 0 1";
+        let toml = format!(
+            "{}\n[[start_fens_stages]]\ncycles = 1\nfens = [\"{kq}\"]\n\
+             [[start_fens_stages]]\ncycles = 1\nfens = [\"{kr}\"]\n",
+            base_toml().replace("[model]", "cycles = 2\n[model]")
+        );
+        let on = RunConfig::from_toml_str(&toml).unwrap();
+        on.ensure_supported().unwrap();
+        assert_eq!(on.fens_stage_for_cycle(0), 0);
+        assert_eq!(on.fens_stage_for_cycle(1), 1);
+        assert_eq!(on.fens_stage_for_cycle(2), 1);
+        assert!(on.is_start_fens_game(0));
+        assert_eq!(on.start_fens_stages_positions().unwrap().len(), 2);
+        assert_eq!(
+            on.start_fens_stages_digest().unwrap(),
+            on.start_fens_stages_digest().unwrap()
+        );
+        let id = on.scientific_identity().unwrap();
+        assert_eq!(id["start_fens_stages"]["count"], 2);
+        assert_eq!(
+            id["start_fens_stages"]["version"],
+            START_FENS_STAGES_VERSION
+        );
+        assert_eq!(id["start_fens_stages"]["stages"][0]["count"], 1);
+        assert!(id.get("start_fens").is_none());
+
+        let bad_sum = format!(
+            "{}\n[[start_fens_stages]]\ncycles = 1\nfens = [\"{kq}\"]\n\
+             [[start_fens_stages]]\ncycles = 2\nfens = [\"{kr}\"]\n",
+            base_toml().replace("[model]", "cycles = 2\n[model]")
+        );
+        let bad = RunConfig::from_toml_str(&bad_sum).unwrap();
+        assert!(
+            bad.ensure_supported().is_err(),
+            "stage cycle sum must match"
+        );
+        let mut bad = on.clone();
+        bad.start_fens = Some(vec![kq.into()]);
+        assert!(bad.ensure_supported().is_err());
+        let mut bad = on.clone();
+        bad.endgame_curriculum = Some(crate::curriculum::EndgameCurriculum {
+            fraction: 0.5,
+            families: vec!["KQvK".into()],
+        });
+        assert!(bad.ensure_supported().is_err());
+        let mut bad = on.clone();
+        bad.start_fens_stages.as_mut().unwrap()[0].fens.clear();
+        assert!(bad.ensure_supported().is_err());
+    }
+
+    #[test]
+    fn always_candidate_snapshot_is_a_new_identity_only_when_enabled() {
+        let base = RunConfig::from_toml_str(base_toml()).unwrap();
+        assert_eq!(base.snapshot_policy, SnapshotPolicy::Conservative);
+        let toml =
+            base_toml().replace("[model]", "snapshot_policy = \"always_candidate\"\n[model]");
+        let on = RunConfig::from_toml_str(&toml).unwrap();
+        assert_eq!(on.snapshot_policy, SnapshotPolicy::AlwaysCandidate);
+        on.ensure_supported().unwrap();
+        assert_eq!(
+            on.scientific_identity().unwrap()["promotion"]["snapshot_policy"],
+            "always_candidate"
+        );
+        assert_ne!(
+            base.scientific_config_hash().unwrap(),
+            on.scientific_config_hash().unwrap()
+        );
+    }
+
+    #[test]
+    fn nearmate_pilot3_configs_are_valid_and_matched() {
+        let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+        let mut treat = RunConfig::from_toml_str(
+            &std::fs::read_to_string(root.join("configs/experiments/nearmate-pilot3-treat.toml"))
+                .unwrap(),
+        )
+        .unwrap();
+        let mut control = RunConfig::from_toml_str(
+            &std::fs::read_to_string(root.join("configs/experiments/nearmate-pilot3-control.toml"))
+                .unwrap(),
+        )
+        .unwrap();
+        let openings = root
+            .join("configs/openings-v1.toml")
+            .to_string_lossy()
+            .into_owned();
+        treat.opening_suite = Some(openings.clone());
+        control.opening_suite = Some(openings);
+        treat.ensure_supported().unwrap();
+        control.ensure_supported().unwrap();
+        let stages = treat.start_fens_stages.as_ref().unwrap();
+        assert_eq!(stages.len(), 3);
+        assert_eq!(stages.iter().map(|s| s.cycles).sum::<u32>(), treat.cycles);
+        assert_eq!(stages[0].fens.len(), 52);
+        assert_eq!(stages[1].fens.len(), 182);
+        assert_eq!(stages[2].fens.len(), 384);
+        assert_eq!(control.start_fens.as_ref().unwrap().len(), 384);
+        assert_eq!(treat.fens_stage_for_cycle(0), 0);
+        assert_eq!(treat.fens_stage_for_cycle(2), 1);
+        assert_eq!(treat.fens_stage_for_cycle(5), 2);
+        assert_eq!(treat.snapshot_policy, SnapshotPolicy::AlwaysCandidate);
+        assert_eq!(control.snapshot_policy, SnapshotPolicy::AlwaysCandidate);
+        assert_eq!(treat.fixed_updates_per_cycle, Some(64));
+        assert_eq!(control.fixed_updates_per_cycle, Some(64));
+        assert_eq!(treat.games_per_cycle, control.games_per_cycle);
+        assert_eq!(treat.cycles, control.cycles);
+        assert_eq!(treat.seed, control.seed);
+        assert_eq!(treat.max_updates, control.max_updates);
+        assert_ne!(
+            treat.scientific_config_hash().unwrap(),
+            control.scientific_config_hash().unwrap()
+        );
+        let id = treat.scientific_identity().unwrap();
+        assert_eq!(id["start_fens_stages"]["count"], 3);
+        assert!(id.get("start_fens").is_none());
+        let cid = control.scientific_identity().unwrap();
+        assert_eq!(cid["start_fens"]["count"], 384);
+        assert!(cid.get("start_fens_stages").is_none());
     }
 
     /// P4.6 qualification: the smoke v2 contract over 10 cycles with the

@@ -795,6 +795,7 @@ pub fn run_pilot<B: AutodiffBackend>(
         let hold_reasons = match cfg.snapshot_policy {
             SnapshotPolicy::FrozenReference => vec!["frozen_reference_policy".to_string()],
             SnapshotPolicy::Conservative => promotion_holds(cfg, healthy, &arena),
+            SnapshotPolicy::AlwaysCandidate => vec!["always_candidate_policy".to_string()],
         };
         let decision = match cfg.snapshot_policy {
             SnapshotPolicy::FrozenReference => "continue".to_string(),
@@ -810,6 +811,15 @@ pub fn run_pilot<B: AutodiffBackend>(
                 } else {
                     "hold".to_string()
                 }
+            }
+            SnapshotPolicy::AlwaysCandidate => {
+                let snap = run_dir.checkpoints().join(format!("snapshot-{cycle:03}"));
+                copy_dir(&run_dir.candidate_ckpt(), &snap)?;
+                snapshot_dir = snap;
+                snapshot_model_id = candidate_model_id.clone();
+                cumulative_updates = optimizer_step_start
+                    + train_report.as_ref().map(|r| r.updates as u64).unwrap_or(0);
+                "forced_candidate".to_string()
             }
         };
 

@@ -1,0 +1,12 @@
+# Larger near-mate corpus for the staged closed-loop pilot.
+# Same generator/verifier identity as nearmate_feasibility_v1; only the
+# target size and seed differ. 256 per family -> 64 held out per family.
+experiment = "nearmate_feasibility_v1"
+seed = 20261201
+families = ["KQvK", "KRvK"]
+target_per_family = 256
+max_mate_plies = 7
+max_attempts_per_family = 500000
+max_seconds_per_family = 600
+heldout_fraction = 0.25
+uniform_probe_attempts_per_family = 0

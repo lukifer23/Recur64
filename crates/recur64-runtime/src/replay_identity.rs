@@ -42,6 +42,12 @@ pub struct ReplayIdentityEntry {
     pub start_fens_count: Option<usize>,
     #[serde(default)]
     pub start_fens_fraction: Option<f64>,
+    #[serde(default)]
+    pub start_fens_stages_digest: Option<String>,
+    #[serde(default)]
+    pub start_fens_stage_cycles: Option<Vec<u32>>,
+    #[serde(default)]
+    pub start_fens_stage_counts: Option<Vec<usize>>,
     /// D50 MCTS-solver; absent (false) in pre-D50 sidecars.
     #[serde(default)]
     pub search_solver: bool,
@@ -83,6 +89,19 @@ impl ReplayIdentityEntry {
                 .transpose()?,
             start_fens_count: cfg.start_fens.as_ref().map(|f| f.len()),
             start_fens_fraction: cfg.start_fens.as_ref().map(|_| cfg.start_fens_fraction),
+            start_fens_stages_digest: cfg
+                .start_fens_stages
+                .as_ref()
+                .map(|_| cfg.start_fens_stages_digest())
+                .transpose()?,
+            start_fens_stage_cycles: cfg
+                .start_fens_stages
+                .as_ref()
+                .map(|s| s.iter().map(|x| x.cycles).collect()),
+            start_fens_stage_counts: cfg
+                .start_fens_stages
+                .as_ref()
+                .map(|s| s.iter().map(|x| x.fens.len()).collect()),
             search_solver: cfg.search_solver,
             endgame_curriculum: cfg.endgame_curriculum.clone(),
             git_revision: option_env!("RECUR64_GIT_SHA").map(str::to_owned),
