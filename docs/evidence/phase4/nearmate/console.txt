@@ -1,0 +1,6 @@
+near-mate: 64 positions (train 48, held-out 16), 101 attempts, 1.1s
+  KQvK  attempts=37      legal=37     accepted=32  rate=0.8649 depth={1: 8, 3: 9, 5: 4, 7: 11} split=24/8 stop=TargetReached
+  KRvK  attempts=64      legal=64     accepted=32  rate=0.5000 depth={1: 10, 3: 11, 5: 6, 7: 5} split=24/8 stop=TargetReached
+  uniform KQvK: attempts=200 legal=121 verified=27 prevalence=0.135000
+  uniform KRvK: attempts=200 legal=137 verified=14 prevalence=0.070000
+wrote runs/nearmate-v1

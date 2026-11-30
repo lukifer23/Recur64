@@ -1,0 +1,8 @@
+inference  batch=1    R=1 blocks=4   cold=2702.84ms warm=1.60ms ex/s=624.4
+inference  batch=16   R=1 blocks=4   cold=1982.73ms warm=4.83ms ex/s=3311.1
+
+wrote runs/nearmate-v1/cuda-bench/bench.json and bench.md
+
+real	0m7.381s
+user	0m5.041s
+sys	0m0.351s

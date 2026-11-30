@@ -58,6 +58,11 @@ Phase 4 so far:
   - The trained network converted endgames *worse* than the untrained one.
   - Next steps (a reverse curriculum from near-mate positions,
     endgame-appropriate exploration, an LR A/B) await an owner decision.
+- **Near-mate feasibility (2026-11-29):** a separate data-quality experiment
+  (`nearmate_feasibility_v1`) produced 64 exactly verified KQ/KR vs K
+  forced-mate positions (32 per family, ≤7 plies) with symmetry-safe splits;
+  no training and no strength claim. See
+  `docs/evidence/phase4/nearmate/REPORT.md`.
 - **Value-head diagnostics (partial):**
   - The value head is *calibrated* to its data and learns and unlearns
     within about 50 updates.
@@ -250,7 +255,7 @@ crates/recur64-cli     `recur64` binary: doctor | model-info | bench | cuda-smok
                        | selfplay | replay-audit | train | arena | run | report
                        | bench-runtime | bench-train | bench-lifecycle
                        | search-gain | gen-openings | eval-policy | pilot
-                       | freeze-reference
+                       | freeze-reference | near-mate | near-mate-baseline
 configs/               historical Phase 0–3 configs; configs/phase4/ (current
                        mainline contracts); configs/hardware/ (measured
                        machine scheduling profiles)

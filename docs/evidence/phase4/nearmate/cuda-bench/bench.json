@@ -1,0 +1,38 @@
+{
+  "recur64_version": "0.1.0",
+  "burn_version": "0.21.0",
+  "config": "micro",
+  "precision": "fp32",
+  "device": "cuda (Burn 0.21.0)",
+  "synchronized": true,
+  "unique_params": 1352032,
+  "unique_blocks": 4,
+  "notes": [
+    "cuda (Burn 0.21.0), fp32 precision.",
+    "Cold = first invocation; warm = mean of steady-state iterations.",
+    "Not chess learning; synthetic fixtures only.",
+    "Device synchronized around each timed region."
+  ],
+  "cases": [
+    {
+      "kind": "inference",
+      "batch": 1,
+      "recurrence": 1,
+      "executed_blocks": 4,
+      "cold_ms": 2702.835335,
+      "warm_ms": 1.6014648,
+      "examples_per_sec": 624.4283358585216,
+      "finite": true
+    },
+    {
+      "kind": "inference",
+      "batch": 16,
+      "recurrence": 1,
+      "executed_blocks": 4,
+      "cold_ms": 1982.7339630000001,
+      "warm_ms": 4.8322671999999995,
+      "examples_per_sec": 3311.0751822664115,
+      "finite": true
+    }
+  ]
+}

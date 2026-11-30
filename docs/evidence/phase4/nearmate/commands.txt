@@ -1,0 +1,92 @@
+Recur64 nearmate_feasibility_v1 — exact commands (Linux, 2026-11-29)
+=====================================================================
+
+Toolchain / user-space setup (no system changes):
+
+    export PATH="$HOME/.cargo/bin:$PATH"
+    # rustc/cargo 1.97.1 came from $HOME/.rustup; ~/.cargo/bin was not on PATH.
+    cd $HOME/Projects/Recur64-nearmate
+
+Worktree (created from the clean main checkout at 574c4b5):
+
+    git -C $HOME/Projects/Recur64 worktree add \
+        $HOME/Projects/Recur64-nearmate \
+        -b experiment/nearmate-feasibility main
+
+Gate (all run in the worktree):
+
+    cargo fmt --all --check
+    cargo clippy --workspace --all-targets
+    cargo test --workspace --release
+    cargo build --release -p recur64-cli
+
+Generation (recorded run; summary git revision 8dbc572):
+
+    ./target/release/recur64 near-mate \
+        --config configs/experiments/nearmate-v1.toml \
+        --output runs/nearmate-v1
+
+Independent audits (pure Python; no external chess package):
+
+    python3 docs/evidence/phase4/nearmate/audit_canonical.py \
+        runs/nearmate-v1/positions.jsonl > runs/nearmate-v1/audit-canonical.json
+    python3 docs/evidence/phase4/nearmate/audit_mate.py \
+        runs/nearmate-v1/positions.jsonl > runs/nearmate-v1/audit-mate.json
+
+Labelled baseline (existing Micro checkpoints only):
+
+    ./target/release/recur64 freeze-reference \
+        --config configs/smoke.toml \
+        --output runs/nearmate-v1/baseline-reference
+
+    ./target/release/recur64 near-mate-baseline \
+        --positions runs/nearmate-v1/positions.jsonl \
+        --config configs/smoke.toml \
+        --checkpoint $HOME/Projects/Recur64/runs/hp-setup-smoke/checkpoints/candidate \
+        --output runs/nearmate-v1/baseline-candidate.json \
+        --label micro-smoke-step4 \
+        --positions-per-family 8 --ply-cap 32 --seed 0
+
+    ./target/release/recur64 near-mate-baseline \
+        --positions runs/nearmate-v1/positions.jsonl \
+        --config configs/smoke.toml \
+        --checkpoint runs/nearmate-v1/baseline-reference \
+        --output runs/nearmate-v1/baseline-reference.json \
+        --label micro-untrained-step0 \
+        --positions-per-family 8 --ply-cap 32 --seed 0
+
+Native CUDA smoke, using the existing CUDA-enabled binary from the main
+checkout read-only. The user-space CUDA 12.9.1 runtime was already at
+$HOME/.local/share/Recur64/cuda/12.9.1. No driver or system changes.
+
+    export CUDA_PATH="$HOME/.local/share/Recur64/cuda/12.9.1"
+    export PATH="$CUDA_PATH/bin:$PATH"
+    export LD_LIBRARY_PATH="$CUDA_PATH/lib:${LD_LIBRARY_PATH:-}"
+
+    # cuda-smoke, with external nvidia-smi sampling to
+    # runs/nearmate-v1/cuda-telemetry-smoke.csv
+    $HOME/Projects/Recur64/target/release/recur64 cuda-smoke \
+        --config configs/micro.toml \
+        --output runs/nearmate-v1/cuda-smoke
+
+    # Short synchronized latency probe, with sampling to
+    # runs/nearmate-v1/cuda-telemetry-bench.csv
+    $HOME/Projects/Recur64/target/release/recur64 bench \
+        --config configs/micro.toml --device cuda \
+        --output runs/nearmate-v1/cuda-bench \
+        --inference-batches 1,16 --recurrences 1 \
+        --iters 5 --warmup 2 --skip-training
+
+The nvidia-smi sampler used:
+
+    nvidia-smi --query-gpu=timestamp,utilization.gpu,memory.used,memory.total,temperature.gpu \
+        --format=csv,noheader,nounits
+    # sampled every ~50 ms in a background shell loop for the duration of each command
+
+CUDA smoke result: PASS (FP32 forward R=1, backward + AdamW, checkpoint
+restore). The short benchmark is a latency/telemetry probe, not a Phase 4
+throughput measurement. The GPU is an RTX 2050 4 GiB (compute 8.6) on a
+different machine class from the Windows RTX 2000 Ada 16 GiB evidence.
+
+Paths in the copied baseline evidence are sanitized from /home/<user> to
+$HOME. No secrets, device UUIDs, serials or hostnames are recorded.

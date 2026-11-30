@@ -2327,3 +2327,54 @@ evaluates held-out sets every 25 updates:
    - This favours changing the data, such as a reverse curriculum of mostly
      *won* positions or better conversion technique in search, over value
      or LR changes.
+
+## Near-mate feasibility experiment (2026-11-29; data quality only)
+
+**Identity:** `nearmate_feasibility_v1`, a separate experiment; D51 and all
+scientific defaults are unchanged. It tests the data precondition for the
+proposed reverse curriculum: can Recur64 produce legal K+Q/K+R vs K positions
+with an exactly verified short forced mate?
+
+**Method.** Deterministic edge-biased proposal, only the strong side to move,
+legality/terminal rejection, exact adversarial minimax at 1/3/5/7 plies, D4 +
+colour canonical keys, SHA-256-ranked 25% held-out split, finite attempt and
+wall limits. No tablebase, engine label, material reward or adjudication.
+
+**Result (MEASURED).**
+
+| family | attempts | accepted | acceptance | train/held-out | depth 1/3/5/7 | verification nodes |
+|---|---:|---:|---:|---:|---|---:|
+| KQvK | 37 | 32 | 0.8649 | 24/8 | 8/9/4/11 | 3,649,961 |
+| KRvK | 64 | 32 | 0.5000 | 24/8 | 10/11/6/5 | 302,476 |
+
+- 101 attempts, 64 accepted, 1.11 s of family generation and 9.02 s process
+  wall including the optional probe; 8.8 MiB peak RSS.
+- An independent Python audit re-checked all 64 mate bounds (claimed bound is
+  forced, bound - 2 is not) and all canonical keys/transforms: 0 mismatches,
+  0 train/held-out leakage.
+- A 200-attempt-per-family uniform probe estimated 13.5% (KQ) and 7.0% (KR)
+  near-mate prevalence; this is a small-sample estimate and the accepted set
+  is from the edge-biased proposal, not that uniform distribution.
+
+**Labelled baseline (NOT a Phase 4 strength result).** No F10 checkpoint is
+available on this machine. The existing Micro smoke step-4 checkpoint and a
+frozen untrained Micro control both delivered 5/16 on a depth-stratified
+8-position-per-family sample at 16 sims, argmax from ply 0, solver off. Mates
+were the 1-ply and a few 3-ply positions; deeper positions mostly drew by
+threefold repetition, some by insufficient material. With n = 16 and a
+4-update Micro checkpoint this is instrumentation only and not comparable to
+D51's F10 64-sim probes.
+
+**Native CUDA on the Linux laptop (TESTED).** `cuda-smoke` PASS on the RTX
+2050 4 GiB (compute 8.6), user-space CUDA 12.9.1: FP32 forward R=1, backward +
+AdamW, checkpoint restore delta 0. A short synchronized probe measured 1.60 ms
+warm at batch 1 and 4.83 ms at batch 16, peak VRAM 178/114 MiB and ~1.5-2%
+utilization (JIT-dominated). These are smoke numbers, not Phase 4 throughput.
+
+**Reading.** The data-quality question is a GO: 32 exactly verified positions
+per family can be produced deterministically and audited independently. The
+experiment does **not** show that training on them creates a conversion
+signal. The next step is a bounded, pre-registered reverse-curriculum pilot
+(meaningful dose, argmax from ply 0, matched control) and needs an owner
+decision. Report and machine-readable evidence:
+`docs/evidence/phase4/nearmate/`.

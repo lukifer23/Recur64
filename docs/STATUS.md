@@ -464,6 +464,30 @@ decision. The diagnostics favour 1 and 2 over 3:
    value-learning benefit from recurrence at 15M, and a baseline that
    learns is needed first.
 
+## NEAR-MATE FEASIBILITY EXPERIMENT (2026-11-29)
+
+A separate data-quality experiment, `nearmate_feasibility_v1`; D51 and all
+scientific defaults are unchanged. Full report:
+`docs/evidence/phase4/nearmate/REPORT.md`.
+
+- **MEASURED:** 64 exactly verified positions (32 KQvK, 32 KRvK; 48 train /
+  16 held-out), strong side to move, forced mate within 7 plies.
+  - 101 attempts; 1.11 s of family generation, 9.02 s process wall including
+    the optional 200-per-family uniform probe; 8.8 MiB peak RSS.
+  - depth distribution: 1 ply 18, 3 plies 20, 5 plies 10, 7 plies 16.
+  - independent Python audits re-checked all 64 mate bounds and all canonical
+    keys/splits: 0 mismatches, 0 leakage.
+- **Labelled Micro baseline only:** 5/16 delivered for both the step-4 smoke
+  checkpoint and the untrained control. Instrumentation, not a strength
+  comparison and not comparable to D51's F10 64-sim probes.
+- **Native CUDA is TESTED on this Linux laptop:** `cuda-smoke` PASS on the
+  RTX 2050 4 GiB (FP32 forward, backward/AdamW, checkpoint restore). A tiny
+  synchronized probe measured 1.60 ms warm at batch 1 and 4.83 ms at batch 16;
+  peak VRAM 178/114 MiB and ~1.5-2% utilization, JIT-dominated. These are smoke
+  numbers, not Phase 4 throughput.
+- **Next:** owner decision on a bounded reverse-curriculum training pilot
+  using the verified set; no training was run here.
+
 ## NOT RUN
 
 - P4.6 bounded qualification and the P4.7 R10 entry decision.
