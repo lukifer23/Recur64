@@ -17,6 +17,7 @@ mod eval_arena;
 mod forward_probe;
 mod inspect;
 mod model_info;
+mod near_mate;
 mod perft;
 mod phase2;
 mod phase3;
@@ -90,6 +91,10 @@ enum Commands {
     Pilot(phase3::PilotArgs),
     /// Freeze a seeded initial full training checkpoint without self-play.
     FreezeReference(phase3::FreezeReferenceArgs),
+    /// Generate and exactly verify a near-mate K+Q/K+R vs K feasibility set.
+    NearMate(near_mate::NearMateArgs),
+    /// Run a bounded, labelled model/search baseline on generated positions.
+    NearMateBaseline(near_mate::NearMateBaselineArgs),
     /// GPU backend proof: forward/backward/AdamW/checkpoint on the CUDA device.
     #[cfg(feature = "cuda")]
     CudaSmoke(cuda_smoke::CudaSmokeArgs),
@@ -123,6 +128,8 @@ fn main() -> anyhow::Result<()> {
         Commands::EvalPolicy(args) => phase3::run_eval_policy(args),
         Commands::Pilot(args) => phase3::run_pilot_cmd(args),
         Commands::FreezeReference(args) => phase3::run_freeze_reference(args),
+        Commands::NearMate(args) => near_mate::run_near_mate(args),
+        Commands::NearMateBaseline(args) => near_mate::run_near_mate_baseline(args),
         #[cfg(feature = "cuda")]
         Commands::CudaSmoke(args) => cuda_smoke::run_cuda_smoke(args),
     }

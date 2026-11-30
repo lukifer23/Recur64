@@ -17,6 +17,7 @@ pub mod gpu_telemetry;
 pub mod inference;
 pub mod learner;
 pub mod model_io;
+pub mod near_mate;
 pub mod pilot;
 pub mod replay;
 pub mod replay_identity;

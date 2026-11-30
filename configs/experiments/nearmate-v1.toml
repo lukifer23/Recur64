@@ -1,0 +1,29 @@
+# Recur64 near-mate curriculum feasibility experiment.
+#
+# New identity `nearmate_feasibility_v1`. This is a data-quality experiment,
+# not a training run, and it does not change D51 or any scientific default.
+# The accepted sample is generated under an edge-biased proposal; acceptance
+# rates therefore describe that proposal, not chess-wide prevalence.
+experiment = "nearmate_feasibility_v1"
+seed = 20261129
+families = ["KQvK", "KRvK"]
+
+# Aim for 32 exactly verified positions per family.
+target_per_family = 32
+
+# Small exact adversarial search. 7 plies = mate in at most 4 moves for the
+# side to move; the verifier iterates odd bounds 1/3/5/7 and records the
+# minimal one.
+max_mate_plies = 7
+
+# Finite budgets. A shortage is reported; correctness is never relaxed.
+max_attempts_per_family = 200000
+max_seconds_per_family = 300
+
+# Deterministic SHA-256-ranked split: 8 held-out / 24 train at n = 32.
+heldout_fraction = 0.25
+
+# Secondary, bounded uniform-placement prevalence probe. It never contributes
+# to the accepted set. Kept small so the whole experiment stays laptop-sized;
+# the same per-family wall-clock limit applies.
+uniform_probe_attempts_per_family = 200

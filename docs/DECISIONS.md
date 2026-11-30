@@ -849,6 +849,45 @@ Architecture decision records. Status values: **ACCEPTED**, **PENDING**,
     identical.
   - `arena_tree_policy_enters_the_identity_only_when_changed`.
 
+## D55 - Near-mate curriculum feasibility experiment (`nearmate_feasibility_v1`)
+
+- **Status:** EXPERIMENT / data-quality only (2026-11-29). This does not
+  change D51, the Phase 4 defaults, or any scientific setting.
+- **Found (D51 context):** D51's uniformly generated won-material starts did
+  not contain enough useful positions, and the stage 2 pilot was NO-GO.
+  K+Q/K+R vs K conversion stayed at 1-2 of 64 in the target probes even
+  though the positions had decisive material.
+- **Decision:** add a separate experiment, not a curriculum default:
+  - `recur64 near-mate` generates K+Q vs K and K+R vs K positions with the
+    strong side to move, rejects illegal/terminal positions, and keeps only
+    positions for which an exact adversarial minimax proves a forced mate
+    within a small ply bound (default 7 plies, searched at 1/3/5/7).
+  - The generator is an explicit edge-biased proposal (`edge_biased_v1`).
+    Acceptance rates therefore describe the proposal, not chess-wide
+    prevalence. An optional small uniform probe reports prevalence
+    separately and never contributes to the accepted set.
+  - Verification is `exhaustive_minimax_v1`: attacker nodes need one forcing
+    move, defender nodes need every move to lose, checkmate wins, and
+    stalemate/insufficient material/every other draw fails. Threefold is
+    tracked along the line; the 50-move rule cannot bind at the chosen bound
+    from halfmove clock 0.
+  - Splits are deterministic: canonical keys take the minimum over the 8
+    board symmetries after mapping the strong side to White, and SHA-256
+    ranks assign held-out/train. Exact duplicates and obvious symmetry
+    equivalents cannot cross the split.
+  - No tablebase, engine label, material reward, adjudication, training or
+    strength claim is involved.
+- **Why:** this directly tests the data-quality precondition for the
+  proposed reverse curriculum before spending compute on another pilot.
+  It is a different identity from D51 and does not inherit its NO-GO result.
+- **Evidence:** `docs/evidence/phase4/nearmate/` (config, identity,
+  positions, summary, baseline and CUDA notes) and the experiment report.
+- **Tests:** runtime unit tests for legal/illegal positions, mate vs
+  stalemate, a known forced mate and a legal escape, insufficient material,
+  deterministic generation, symmetry/split leakage, attempt/time limits,
+  and empty results; CLI tests for train-only baseline selection and the
+  missing-checkpoint refusal (no random fallback).
+
 ## Rejected / deferred
 
 - **tch-rs**, **Candle**: deferred fallbacks (see `ARCHITECTURE.md`).
