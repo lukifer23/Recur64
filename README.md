@@ -82,6 +82,12 @@ Phase 4 so far:
   **29/128**, treatment final **13/128**, control final **14/128**. The
   closed loop drifted into draws as stages hardened; do not scale this design.
   See `docs/evidence/phase4/nearmate/pilot3/REPORT.md`.
+- **Reference-gated diverse pilot (2026-11-29):** with the frozen reference
+  generating all self-play and validation-selected candidates, the best cycle
+  delivered **30/128** vs reference **29/128** and pilot-3 control **14/128**.
+  This preserves conversion but does not reach the +10-point GO threshold; the
+  Micro model has reached its ceiling. See
+  `docs/evidence/phase4/nearmate/pilot4/REPORT.md`.
 - **Value-head diagnostics (partial):**
   - The value head is *calibrated* to its data and learns and unlearns
     within about 50 updates.

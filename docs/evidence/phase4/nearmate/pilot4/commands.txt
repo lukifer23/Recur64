@@ -1,0 +1,72 @@
+Recur64 near-mate pilot 4 — exact commands (Linux, 2026-11-29)
+================================================================
+
+Setup:
+
+    export PATH="$HOME/.cargo/bin:$PATH"
+    cd $HOME/Projects/Recur64-nearmate
+
+Diverse corpora:
+
+    ./target/release/recur64 near-mate \
+        --config configs/experiments/nearmate-v4-m1.toml \
+        --output runs/nearmate-v4-m1
+    ./target/release/recur64 near-mate \
+        --config configs/experiments/nearmate-v4-m3.toml \
+        --output runs/nearmate-v4-m3
+    ./target/release/recur64 near-mate \
+        --config configs/experiments/nearmate-v4-val.toml \
+        --output runs/nearmate-v4-val
+
+Canonical filtering and start audit (final test = pilot3 held-out 128,
+validation = 120 filtered v4-val held-out):
+
+    python3 docs/evidence/phase4/nearmate/pilot4/filter_sets.py .
+    python3 docs/evidence/phase4/nearmate/pilot4/audit_starts.py . \
+        > docs/evidence/phase4/nearmate/pilot4/start-audit.json
+
+Gate (before the recorded run; 259 passed, 0 failed, 1 ignored):
+
+    cargo fmt --all --check
+    cargo clippy --workspace --all-targets
+    cargo test --workspace --release
+    cargo build --release -p recur64-cli
+
+Recorded reference-gated run (8 cycles x 64 games; stages 3/3/2:
+mate-in-1, mate-in-3, all; frozen reference generates all self-play; reuse
+target 2.0; per-cycle candidates saved):
+
+    ./target/release/recur64 pilot \
+        --config configs/experiments/nearmate-pilot4-treat.toml \
+        --run-dir runs/nearmate-pilot4-treat --force
+
+Validation selection (all per-cycle candidates on the 120-position validation
+set; 16 sims, argmax from ply 0, solver off, 32-ply cap):
+
+    for i in 000 001 002 003 004 005 006 007; do
+      ./target/release/recur64 near-mate-baseline \
+        --positions docs/evidence/phase4/nearmate/pilot4/corpus/validation.jsonl \
+        --config configs/smoke.toml \
+        --checkpoint runs/nearmate-pilot4-treat/checkpoints/candidate-$i \
+        --output runs/nearmate-pilot4-validation/candidate-$i.json \
+        --label validation-candidate-$i \
+        --split held_out --positions-per-family 64 --ply-cap 32 --seed 0
+    done
+
+Final test (selected candidate + reference + historical pilot-3 control final
+on the untouched 128 held-out positions):
+
+    ./target/release/recur64 near-mate-baseline \
+        --positions docs/evidence/phase4/nearmate/pilot3/corpus/positions.jsonl \
+        --config configs/smoke.toml \
+        --checkpoint runs/nearmate-pilot4-treat/checkpoints/candidate-<best> \
+        --output runs/nearmate-pilot4-heldout/selected.json \
+        --label heldout-selected \
+        --split held_out --positions-per-family 64 --ply-cap 32 --seed 0
+
+    # reference and pilot-3 control final are already recorded under
+    # docs/evidence/phase4/nearmate/pilot3/heldout128/ (same positions,
+    # config and seed).
+
+No secrets, device UUIDs, serials or hostnames are recorded. Generated replay
+and checkpoints remain under the gitignored `runs/` tree.

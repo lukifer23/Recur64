@@ -550,6 +550,26 @@ updates/cycle. Matched strong-side random control.
   budget sized to unique positions), then F10/CUDA if Micro still fails.
 - Report: `docs/evidence/phase4/nearmate/pilot3/REPORT.md`.
 
+### Reference-gated diverse pilot (2026-11-29)
+
+Frozen reference generates all self-play; candidate only trains. Diverse
+canonically-disjoint stages (134 mate-in-1, 314 mate-in-3, 345 all), 8 cycles x
+64 games, reuse-target budget, per-cycle candidates selected on 120 validation
+positions; 128 held-out final test untouched.
+
+- **Partial.** Selected candidate-000 delivered **30/128** vs reference
+  **29/128** and pilot-3 control final **14/128**. It preserved conversion but
+  did not reach the +10-point GO threshold (42/128).
+- The best candidate is cycle 0 after 23 updates; later mate-in-3/all training
+  lowered validation and final-test conversion. The model matches the reference
+  on mate-in-1/3/5 and gains only one mate-in-7; 25 games truncated vs the
+  reference's 3, so the one-game total difference is noise.
+- Reference-gated data is safe; candidate-generated self-play without a
+  conversion gate is not. Micro has reached its ceiling; more of the same data
+  is unlikely to help. If the line continues, move to F10/CUDA with the same
+  validation-selected design.
+- Report: `docs/evidence/phase4/nearmate/pilot4/REPORT.md`.
+
 ## NOT RUN
 
 - P4.6 bounded qualification and the P4.7 R10 entry decision.

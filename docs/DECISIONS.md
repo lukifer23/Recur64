@@ -1017,6 +1017,43 @@ Architecture decision records. Status values: **ACCEPTED**, **PENDING**,
   (258 passed, 0 failed, 1 ignored).
 - **Evidence:** `docs/evidence/phase4/nearmate/pilot3/`.
 
+## D59 - Reference-gated diverse near-mate pilot: PARTIAL, Micro ceiling
+
+- **Status:** EXPERIMENT (2026-11-29). The reference-gated loop preserves
+  held-out conversion but does not meaningfully improve it. **Do not scale the
+  Micro near-mate curriculum further.**
+- **Decision:**
+  - The frozen reference generates all self-play; the candidate only trains.
+    `snapshot_policy = "frozenreference"` (already existed) is the safe gate.
+  - Every cycle's candidate is copied to `checkpoints/candidate-NNN`
+    (execution only) so validation can select the best cycle.
+  - Use a reuse-target data budget (`replay_reuse_target = 2.0`), not a fixed
+    example count, so short mate-in-1 games get fewer updates.
+  - Canonically filter all stage/validation sets against the untouched final
+    test; validation 120, final test 128.
+- **Pilot 4:** 8 cycles x 64 games, frozen Micro reference `7556657b...`,
+  stages 134 mate-in-1 / 314 mate-in-3 / 345 all, 16 sims, Micro width 192,
+  seed `20261206`.
+- **Data quality:** 209/512 decisive (40.82%), all stronger-side wins; clean
+  audits, 0 inference errors.
+- **Validation:** reference 16/120; candidates 18, 17, 12, 17, 13, 11, 13, 13.
+  `candidate-000` (cycle 0) selected.
+- **Final test:** selected **30/128** vs reference **29/128** vs pilot-3
+  control final **14/128**. The +10-point GO (42/128) fails; the
+  `≥ reference` / `≥ control + 10` partial rule passes. **PARTIAL.**
+- **Interpretation:** Reference-gated data is safe; candidate-generated
+  self-play without a conversion gate is not. The Micro model matches the
+  reference on mate-in-1/3/5 and cannot improve the deeper bands. The best
+  candidate is the first cycle after 23 updates; later mate-in-3/all training
+  degrades validation and final-test conversion. The +1 final game is noise
+  (25 truncated vs reference 3; 19 within-bound wins vs 24).
+- **Next:** stop scaling Micro near-mate training. If the line continues, move
+  to F10/CUDA with the same reference-gated, validation-selected design and a
+  validation/test split. Keep the 120/128 split.
+- **Tests:** `nearmate_pilot4_config_is_valid_and_reference_gated`; full
+  workspace gate (259 passed, 0 failed, 1 ignored).
+- **Evidence:** `docs/evidence/phase4/nearmate/pilot4/`.
+
 ## Rejected / deferred
 
 - **tch-rs**, **Candle**: deferred fallbacks (see `ARCHITECTURE.md`).

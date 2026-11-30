@@ -2537,3 +2537,44 @@ conversion is stable. If a gated Micro run still fails on 3/5-ply bands, move
 to F10/CUDA.
 
 Report and evidence: `docs/evidence/phase4/nearmate/pilot3/`.
+
+## Reference-gated diverse near-mate pilot (2026-11-29; PARTIAL)
+
+Pilot 4 removes candidate-generated self-play. The frozen step-0 reference
+`7556657b...` generated all 512 games; the candidate only trained. Stages:
+134 canonically clean mate-in-1 starts (cycles 0-2), 314 mate-in-3 starts
+(cycles 3-5), 345 all starts (cycles 6-7). Reuse-target budget
+(`replay_reuse_target = 2.0`), 16 sims, Micro width 192, 8 cycles x 64 games.
+Per-cycle candidates were selected on 120 validation positions disjoint from
+the untouched 128-position final test.
+
+**Data quality (MEASURED).** 209/512 decisive (40.82%), all stronger-side wins;
+87 insufficient-material and 212 threefold draws; 0 inference errors; clean
+512-game replay audit. No candidate-generated data.
+
+**Validation selection (120 positions, 16 sims).** Reference 16; candidates
+18, 17, 12, 17, 13, 11, 13, 13. `candidate-000` (cycle 0, 23 updates) wins.
+
+**Final test (128 untouched held-out positions, 16 sims).**
+
+| checkpoint | delivered / 128 | within bound | mate-in-1 | mate-in-3 | mate-in-5 | mate-in-7 |
+|---|---:|---:|---:|---:|---:|---:|
+| selected candidate-000 | **30 (23.44%)** | 19 | 15/18 | 10/48 | 4/37 | 1/25 |
+| frozen reference | **29 (22.66%)** | 24 | 15/18 | 10/48 | 4/37 | 0/25 |
+| pilot-3 control final | 14 (10.94%) | 11 | 9/18 | 4/48 | 1/37 | 0/25 |
+
+The selected candidate preserves reference conversion (30 vs 29) and beats the
+old pilot-3 control, but the pre-registered +10-point GO (42/128) fails:
+**PARTIAL**. The +1 game is noise; the candidate has 25 truncated games vs the
+reference's 3 and only 19 wins within the verified bound vs 24. Later training
+on mate-in-3/all lowered validation (18 -> 17 -> 12...) and final-test
+conversion; the best model is the first cycle.
+
+**Reading.** Reference-gated data is safe; candidate-generated self-play
+without a conversion gate is not. The Micro model matches the reference on
+mate-in-1/3/5 and cannot improve the deeper bands. More of the same data is
+unlikely to help. If the line continues, move to F10/CUDA with the same
+reference-gated, validation-selected design. Keep the 120/128
+validation/test split.
+
+Report and evidence: `docs/evidence/phase4/nearmate/pilot4/`.
