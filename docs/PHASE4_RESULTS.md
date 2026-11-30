@@ -2399,7 +2399,7 @@ noise, solver off, 64-ply cap, 2 cycles x 16 games, and a 16-update/cycle cap.
 | draws | 21 | 32 |
 | checkmates | 11 | 0 |
 | insufficient material | 9 | 5 |
-| threefold repetition | 12 | 29 |
+| threefold repetition | 12 | 27 |
 | decisive / conversion share | **0.34375** | **0.00000** |
 | mean plies | 7.69 | 17.16 |
 | positions | 246 | 549 |

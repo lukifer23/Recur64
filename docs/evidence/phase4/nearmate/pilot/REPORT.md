@@ -54,7 +54,7 @@ with the major piece did not convert; `draw-report.json`).
 | draw share | 0.65625 | 1.00000 |
 | checkmates | 11 | 0 |
 | insufficient material | 9 | 5 |
-| threefold repetition | 12 | 29 |
+| threefold repetition | 12 | 27 |
 | mean game plies | 7.69 | 17.16 |
 | trainable positions | 246 | 549 |
 | completed updates | 31 | 32 |
@@ -95,7 +95,7 @@ claim. With 32 games per run the difference is large but the sample is small.
   signal.
 - **Every draw in both runs was a failed conversion**, not a balanced draw.
   The treatment still lost the piece in 9 games (insufficient material) and
-  repeated in 12; the control repeated in 29 and lost the piece in 5. The
+  repeated in 12; the control repeated in 27 and lost the piece in 5. The
   treatment's shorter games (7.7 vs 17.2 plies) are consistent with the
   verified mate distance being at most 7 plies.
 - **The control generated more positions but under-used them at the fixed

@@ -498,7 +498,7 @@ Micro step-0 reference for both arms. Only the start source differs.
   stronger-side wins (11 checkmates); 21 draws (9 insufficient material,
   12 threefold); mean 7.69 plies.
 - **Control (D51 random KQ/KR, fraction 1.0):** **0/32 decisive**, 32 draws
-  (5 insufficient material, 29 threefold); mean 17.16 plies.
+  (5 insufficient material, 27 threefold); mean 17.16 plies.
 - **Pre-registered rule: GO for a larger pilot.** Both decisive share and
   stronger-side conversion share are +0.34375 absolute (threshold +0.20);
   both replays audit clean, zero inference errors.
