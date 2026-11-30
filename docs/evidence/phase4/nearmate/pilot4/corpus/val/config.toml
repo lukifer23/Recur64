@@ -1,0 +1,12 @@
+experiment = "nearmate_feasibility_v1"
+seed = 20261205
+families = [
+    "KQvK",
+    "KRvK",
+]
+target_per_family = 256
+max_mate_plies = 7
+max_attempts_per_family = 500000
+max_seconds_per_family = 600
+heldout_fraction = 0.25
+uniform_probe_attempts_per_family = 0

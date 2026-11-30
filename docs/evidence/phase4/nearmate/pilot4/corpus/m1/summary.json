@@ -1,0 +1,128 @@
+{
+  "experiment": {
+    "experiment": "nearmate_feasibility_v1",
+    "generator": "edge_biased_v1",
+    "verifier": "exhaustive_minimax_v1",
+    "split": "sha256_d4_color_v1",
+    "observation_version": 1,
+    "action_version": 1,
+    "rules_profile_version": 1,
+    "mate_bound_unit": "plies (attacker to move at ply 1)",
+    "no_tablebase_or_engine_labels": true,
+    "seed": 20261203,
+    "families": [
+      "KQvK",
+      "KRvK"
+    ],
+    "target_per_family": 512,
+    "max_mate_plies": 1,
+    "max_attempts_per_family": 5000000,
+    "max_seconds_per_family": 900,
+    "heldout_fraction": 0.25
+  },
+  "config": {
+    "experiment": "nearmate_feasibility_v1",
+    "seed": 20261203,
+    "families": [
+      "KQvK",
+      "KRvK"
+    ],
+    "target_per_family": 512,
+    "max_mate_plies": 1,
+    "max_attempts_per_family": 5000000,
+    "max_seconds_per_family": 900,
+    "heldout_fraction": 0.25,
+    "uniform_probe_attempts_per_family": 0
+  },
+  "families": [
+    {
+      "family": "KQvK",
+      "attempts": 5000000,
+      "legal": 5000000,
+      "accepted": 141,
+      "rejected_illegal": 0,
+      "rejected_duplicate": 653122,
+      "rejected_not_forced_mate": 4346737,
+      "acceptance_rate": 0.0000282,
+      "verified_among_legal": 0.0000282,
+      "mate_depth_histogram": {
+        "1": 141
+      },
+      "train": 106,
+      "heldout": 35,
+      "verification_nodes": 1532,
+      "elapsed_secs": 27.127432504,
+      "stopped_by": "attempt_limit"
+    },
+    {
+      "family": "KRvK",
+      "attempts": 5000000,
+      "legal": 5000000,
+      "accepted": 72,
+      "rejected_illegal": 0,
+      "rejected_duplicate": 276032,
+      "rejected_not_forced_mate": 4723896,
+      "acceptance_rate": 0.0000144,
+      "verified_among_legal": 0.0000144,
+      "mate_depth_histogram": {
+        "1": 72
+      },
+      "train": 54,
+      "heldout": 18,
+      "verification_nodes": 558,
+      "elapsed_secs": 23.556178411,
+      "stopped_by": "attempt_limit"
+    }
+  ],
+  "uniform_probe": [],
+  "totals": {
+    "attempts": 10000000,
+    "legal": 10000000,
+    "accepted": 213,
+    "train": 160,
+    "heldout": 53,
+    "verification_nodes": 2090,
+    "elapsed_secs": 50.683610915,
+    "probe_secs": -0.0,
+    "mate_depth_histogram": {
+      "1": 213
+    }
+  },
+  "process": {
+    "wall_secs": 50.684248638,
+    "user_cpu_secs": 50.5,
+    "system_cpu_secs": 0.01,
+    "cpu_cores_used": 0.9965620751479511,
+    "peak_rss_kb": 8948,
+    "current_rss_kb": 8948
+  },
+  "machine": {
+    "os": "linux",
+    "arch": "x86_64",
+    "cpu_model": "AMD Ryzen 5 7535HS with Radeon Graphics",
+    "cpu_threads": 12,
+    "mem_total_kb": 32025788,
+    "rustc": "rustc 1.97.1 (8bab26f4f 2026-07-14)",
+    "cargo": "cargo 1.97.1 (c980f4866 2026-06-30)",
+    "git_revision": "1ffffc1fa7580eef372177c6f47a67c1965f3159",
+    "git_branch": "experiment/nearmate-feasibility",
+    "git_dirty": true,
+    "recur64_version": "0.1.0"
+  },
+  "generated_at_unix": 1796013794,
+  "command": [
+    "./target/release/recur64",
+    "near-mate",
+    "--config",
+    "configs/experiments/nearmate-v4-m1.toml",
+    "--output",
+    "runs/nearmate-v4-m1"
+  ],
+  "artifacts": {
+    "config.toml": "runs/nearmate-v4-m1/config.toml",
+    "identity.json": "runs/nearmate-v4-m1/identity.json",
+    "positions.jsonl": "runs/nearmate-v4-m1/positions.jsonl",
+    "report.md": "runs/nearmate-v4-m1/report.md",
+    "summary.json": "runs/nearmate-v4-m1/summary.json"
+  }
+}

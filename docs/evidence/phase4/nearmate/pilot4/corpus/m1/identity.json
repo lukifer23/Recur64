@@ -1,0 +1,21 @@
+{
+  "experiment": "nearmate_feasibility_v1",
+  "generator": "edge_biased_v1",
+  "verifier": "exhaustive_minimax_v1",
+  "split": "sha256_d4_color_v1",
+  "observation_version": 1,
+  "action_version": 1,
+  "rules_profile_version": 1,
+  "mate_bound_unit": "plies (attacker to move at ply 1)",
+  "no_tablebase_or_engine_labels": true,
+  "seed": 20261203,
+  "families": [
+    "KQvK",
+    "KRvK"
+  ],
+  "target_per_family": 512,
+  "max_mate_plies": 1,
+  "max_attempts_per_family": 5000000,
+  "max_seconds_per_family": 900,
+  "heldout_fraction": 0.25
+}

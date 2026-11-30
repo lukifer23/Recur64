@@ -1822,6 +1822,35 @@ openings = ['{e4}']
         assert!(cid.get("start_fens_stages").is_none());
     }
 
+    #[test]
+    fn nearmate_pilot4_config_is_valid_and_reference_gated() {
+        let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+        let mut cfg = RunConfig::from_toml_str(
+            &std::fs::read_to_string(root.join("configs/experiments/nearmate-pilot4-treat.toml"))
+                .unwrap(),
+        )
+        .unwrap();
+        cfg.opening_suite = Some(
+            root.join("configs/openings-v1.toml")
+                .to_string_lossy()
+                .into_owned(),
+        );
+        cfg.ensure_supported().unwrap();
+        let stages = cfg.start_fens_stages.as_ref().unwrap();
+        assert_eq!(stages.len(), 3);
+        assert_eq!(stages[0].fens.len(), 134);
+        assert_eq!(stages[1].fens.len(), 314);
+        assert_eq!(stages[2].fens.len(), 345);
+        assert_eq!(stages.iter().map(|s| s.cycles).sum::<u32>(), cfg.cycles);
+        assert_eq!(cfg.snapshot_policy, SnapshotPolicy::FrozenReference);
+        assert!(cfg.fixed_updates_per_cycle.is_none());
+        assert_eq!(cfg.replay_reuse_target, 2.0);
+        assert_eq!(cfg.max_updates, 64);
+        let id = cfg.scientific_identity().unwrap();
+        assert_eq!(id["start_fens_stages"]["count"], 3);
+        assert_eq!(id["promotion"]["snapshot_policy"], "frozenreference");
+    }
+
     /// P4.6 qualification: the smoke v2 contract over 10 cycles with the
     /// pre-registered health stops parsed and a non-binding cap.
     #[test]

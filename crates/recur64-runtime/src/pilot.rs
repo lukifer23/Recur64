@@ -683,6 +683,11 @@ pub fn run_pilot<B: AutodiffBackend>(
             }
             Err(e) => return Err(anyhow::anyhow!(e)),
         };
+        // Execution-only: keep every cycle's candidate for later validation
+        // selection. The final `candidate` remains the last cycle's model.
+        let cycle_candidate = run_dir.checkpoints().join(format!("candidate-{cycle:03}"));
+        let _ = std::fs::remove_dir_all(&cycle_candidate);
+        copy_dir(&run_dir.candidate_ckpt(), &cycle_candidate)?;
         let train_secs = train_start.elapsed().as_secs_f64();
 
         // EVALUATE: batched owners, games in parallel, reports in game order.
