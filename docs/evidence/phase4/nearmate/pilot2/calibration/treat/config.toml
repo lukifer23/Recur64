@@ -1,0 +1,112 @@
+run_id = "nearmate-pilot2-treat"
+recurrence = 1
+precision = "fp32"
+device = "cpu"
+simulations_per_move = 16
+c_puct = 1.0
+temperature = 1.0
+active_games = 32
+games_per_cycle = 32
+concurrent_games = 8
+cpu_workers = 8
+ply_cap = 64
+seed = 20261130
+max_inference_batch = 16
+batch_timeout_us = 500
+shard_max_games = 64
+train_batch = 16
+max_updates = 64
+lr = 0.0003
+arena_games = 8
+run_budget_minutes = 30
+start_fens = [
+    "8/8/8/1Q6/8/8/k7/2K5 w - - 0 1",
+    "1k6/8/1KQ5/8/8/8/8/8 w - - 0 1",
+    "8/2K5/k7/2Q5/8/8/8/8 w - - 0 1",
+    "7K/5k2/8/8/5q2/8/8/8 b - - 0 1",
+    "8/8/8/8/3q4/8/5k2/7K b - - 0 1",
+    "3K4/8/2k5/8/6q1/8/8/8 b - - 0 1",
+    "8/8/8/3Q4/8/6K1/8/6k1 w - - 0 1",
+    "4q3/K2k4/8/8/8/8/8/8 b - - 0 1",
+    "6q1/8/7K/8/6k1/8/8/8 b - - 0 1",
+    "8/k7/8/2K5/8/1Q6/8/8 w - - 0 1",
+    "8/8/8/8/8/4Q3/4K3/7k w - - 0 1",
+    "8/8/8/8/5Q2/1K6/8/3k4 w - - 0 1",
+    "8/8/8/5K2/8/7k/8/3Q4 w - - 0 1",
+    "1K6/8/3k4/5q2/8/8/8/8 b - - 0 1",
+    "8/8/8/k2K4/8/8/2Q5/8 w - - 0 1",
+    "8/8/8/4q3/k7/8/K7/8 b - - 0 1",
+    "8/8/8/8/8/3k3q/8/6K1 b - - 0 1",
+    "8/8/8/8/2Q5/8/1K6/3k4 w - - 0 1",
+    "1K6/8/4q3/4k3/8/8/8/8 b - - 0 1",
+    "8/8/8/1k6/8/8/K7/4q3 b - - 0 1",
+    "3q4/8/5k2/8/7K/8/8/8 b - - 0 1",
+    "8/7K/8/7k/8/3Q4/8/8 w - - 0 1",
+    "5K2/3k4/8/8/3q4/8/8/8 b - - 0 1",
+    "8/1k6/8/8/1K3Q2/8/8/8 w - - 0 1",
+    "8/8/8/6R1/8/5K1k/8/8 w - - 0 1",
+    "5K2/2r5/5k2/8/8/8/8/8 b - - 0 1",
+    "8/8/8/8/5k1K/8/8/6r1 b - - 0 1",
+    "k7/8/K2R4/8/8/8/8/8 w - - 0 1",
+    "8/8/8/8/8/2K1R3/8/2k5 w - - 0 1",
+    "5K1k/8/8/3R4/8/8/8/8 w - - 0 1",
+    "8/8/8/8/4R3/1K6/8/k7 w - - 0 1",
+    "8/3R4/8/8/8/5K1k/8/8 w - - 0 1",
+    "8/8/8/3R4/8/5K1k/8/8 w - - 0 1",
+    "8/8/8/8/8/8/k1K5/1R6 w - - 0 1",
+    "8/8/8/8/8/2K5/k7/4R3 w - - 0 1",
+    "1k6/8/R7/2K5/8/8/8/8 w - - 0 1",
+    "3k4/8/8/3K4/2R5/8/8/8 w - - 0 1",
+    "7K/4k3/8/8/3r4/8/8/8 b - - 0 1",
+    "8/8/8/4r3/8/8/K7/2k5 b - - 0 1",
+    "8/8/8/3R4/7k/4K3/8/8 w - - 0 1",
+    "8/8/8/8/5R1K/8/8/7k w - - 0 1",
+    "8/8/8/8/6k1/8/2r5/6K1 b - - 0 1",
+    "4K3/8/8/4k1r1/8/8/8/8 b - - 0 1",
+    "4K3/7k/8/8/8/4R3/8/8 w - - 0 1",
+    "8/8/8/8/1K3R2/8/8/2k5 w - - 0 1",
+    "6K1/4kr2/8/8/8/8/8/8 b - - 0 1",
+    "8/8/8/5r2/8/8/4k3/6K1 b - - 0 1",
+    "7K/8/8/4k1r1/8/8/8/8 b - - 0 1",
+]
+start_fens_fraction = 1.0
+cycles = 3
+position_budget = 200000
+replay_max_positions = 200000
+replay_reuse_target = 2.0
+warmup_updates = 12
+planned_updates = 192
+accumulation_steps = 1
+argmax_after_ply = 0
+root_dirichlet_alpha = 0.3
+root_dirichlet_epsilon = 0.0
+arena_root_dirichlet_epsilon = 0.0
+search_leaves_in_flight = 1
+search_solver = false
+inference_owners = 1
+inference_candidate_buckets = false
+arena_tree_policy = "root_player_v1"
+trainer_policy = "continuous"
+opening_suite = "configs/openings-v1.toml"
+snapshot_policy = "conservative"
+promotion_score_floor = 0.5
+promotion_min_decisive_games = 4
+reference_checkpoint = "runs/nearmate-v1/baseline-reference"
+reference_model_id = "7556657bf925225604c4bc0a4b418f0b2325a452096c386e5c2040c34b281018"
+model_profile = "micro"
+
+[model]
+width = 192
+heads = 6
+ffn = 384
+input_blocks = 0
+core_blocks = 4
+output_blocks = 0
+squares = 64
+in_features = 119
+policy_dim = 128
+wdl_classes = 3
+promo_codes = 5
+rms_eps = 0.00001
+
+[health_stops]

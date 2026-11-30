@@ -41,6 +41,8 @@ accumulation_steps = 1
 planned_updates = 192
 warmup_updates = 12
 max_updates = 64
+# Force the same 64 updates x batch 16 = 1,024 examples/cycle in both arms.
+fixed_updates_per_cycle = 64
 
 # Evaluation / promotion. The arena is instrumentation only.
 arena_games = 8

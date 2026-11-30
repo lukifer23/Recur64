@@ -1,0 +1,38 @@
+{
+  "header": {
+    "replay_schema_version": 1,
+    "observation_version": 1,
+    "action_version": 1,
+    "rules_profile_version": 1,
+    "run_id": "nearmate-pilot2-control",
+    "model_id": "7556657bf925225604c4bc0a4b418f0b2325a452096c386e5c2040c34b281018",
+    "git_revision": "0b1cea0f2354d48e72a47c01bb35e3eec7112caf",
+    "backend": "cpu (fp32)",
+    "precision": "fp32"
+  },
+  "shards": [
+    {
+      "file": "shard-000000.r64shard",
+      "games": 32,
+      "positions": 420,
+      "bytes": 33881,
+      "crc32": 3363262669
+    },
+    {
+      "file": "shard-000001.r64shard",
+      "games": 32,
+      "positions": 517,
+      "bytes": 41232,
+      "crc32": 947957328
+    },
+    {
+      "file": "shard-000002.r64shard",
+      "games": 32,
+      "positions": 530,
+      "bytes": 41533,
+      "crc32": 2096734940
+    }
+  ],
+  "games": 96,
+  "bytes": 116646
+}

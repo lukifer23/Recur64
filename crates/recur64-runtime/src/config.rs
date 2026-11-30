@@ -244,6 +244,11 @@ pub struct RunConfig {
     pub train_batch: usize,
     #[serde(default = "default_max_updates")]
     pub max_updates: usize,
+    /// Optional fixed learner updates per cycle. This forces a common training
+    /// example budget when arms generate different position counts. It is
+    /// capped by `max_updates`; `None` keeps the reuse-target plan.
+    #[serde(default)]
+    pub fixed_updates_per_cycle: Option<usize>,
     #[serde(default = "default_lr")]
     pub lr: f64,
 
@@ -492,12 +497,17 @@ impl RunConfig {
             self.reuse_updates(new_trainable_positions)?;
         let requested_updates =
             (requested_examples / self.effective_batch() as f64).ceil() as usize;
+        let scheduled_updates = match self.fixed_updates_per_cycle {
+            Some(fixed) => fixed.min(self.max_updates),
+            None => scheduled_updates,
+        };
         Ok(UpdatePlan {
             requested_examples,
             requested_updates,
             scheduled_updates,
             max_updates: self.max_updates,
-            cap_bound: requested_updates > scheduled_updates,
+            cap_bound: self.fixed_updates_per_cycle.is_none()
+                && requested_updates > scheduled_updates,
         })
     }
 
@@ -629,6 +639,10 @@ impl RunConfig {
                 "fraction": self.start_fens_fraction,
             });
         }
+        // A fixed update budget is a new identity only when enabled.
+        if let Some(fixed) = self.fixed_updates_per_cycle {
+            identity["training"]["fixed_updates_per_cycle"] = serde_json::json!(fixed);
+        }
         // Continuous training (D48) is recorded only when enabled, so every
         // pre-D48 identity stays reproducible.
         if self.trainer_policy != TrainerPolicy::DiscardHeld {
@@ -727,6 +741,13 @@ impl RunConfig {
             self.search_leaves_in_flight >= 1,
             "search_leaves_in_flight must be >= 1"
         );
+        if let Some(fixed) = self.fixed_updates_per_cycle {
+            anyhow::ensure!(
+                fixed > 0 && fixed <= self.max_updates,
+                "fixed_updates_per_cycle must be in 1..=max_updates ({}), got {fixed}",
+                self.max_updates
+            );
+        }
         anyhow::ensure!(
             (1..=8).contains(&self.inference_owners),
             "inference_owners must be in 1..=8"
@@ -1223,6 +1244,44 @@ openings = ['{e4}']
     }
 
     #[test]
+    fn fixed_updates_per_cycle_forces_the_plan_and_is_a_new_identity() {
+        let base = RunConfig::from_toml_str(base_toml()).unwrap();
+        assert!(base.fixed_updates_per_cycle.is_none());
+        assert!(
+            base.scientific_identity()
+                .unwrap()
+                .get("training")
+                .and_then(|t| t.get("fixed_updates_per_cycle"))
+                .is_none()
+        );
+        let toml = base_toml().replace(
+            "[model]",
+            "max_updates = 64\nreplay_reuse_target = 2.0\nfixed_updates_per_cycle = 64\n[model]",
+        );
+        let on = RunConfig::from_toml_str(&toml).unwrap();
+        on.ensure_supported().unwrap();
+        let plan = on.update_plan(100).unwrap();
+        assert_eq!(plan.scheduled_updates, 64);
+        assert_eq!(plan.requested_updates, 2);
+        assert!(!plan.cap_bound);
+        assert_eq!(
+            on.scientific_identity().unwrap()["training"]["fixed_updates_per_cycle"],
+            64
+        );
+        assert_ne!(
+            base.scientific_config_hash().unwrap(),
+            on.scientific_config_hash().unwrap()
+        );
+
+        let mut bad = on.clone();
+        bad.fixed_updates_per_cycle = Some(0);
+        assert!(bad.ensure_supported().is_err());
+        let mut bad = on.clone();
+        bad.fixed_updates_per_cycle = Some(65);
+        assert!(bad.ensure_supported().is_err());
+    }
+
+    #[test]
     fn health_stops_trigger_on_the_preregistered_conditions() {
         let h = HealthStops {
             draw_share_two_cycles: Some(0.85),
@@ -1476,6 +1535,11 @@ openings = ['{e4}']
         assert_eq!(treat.concurrent_games, control.concurrent_games);
         assert_eq!(treat.cycles, control.cycles);
         assert_eq!(treat.max_updates, control.max_updates);
+        assert_eq!(treat.fixed_updates_per_cycle, Some(64));
+        assert_eq!(
+            treat.fixed_updates_per_cycle,
+            control.fixed_updates_per_cycle
+        );
         assert_eq!(treat.train_batch, control.train_batch);
         assert_eq!(treat.accumulation_steps, control.accumulation_steps);
         assert_eq!(treat.argmax_after_ply, control.argmax_after_ply);
