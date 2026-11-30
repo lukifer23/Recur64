@@ -928,6 +928,52 @@ Architecture decision records. Status values: **ACCEPTED**, **PENDING**,
   pre-registration, per-cycle reports, replay audits, draw reports and the
   independent start-set audit.
 
+## D57 - Matched strong-side near-mate control, fixed update budget, pilot 2
+
+- **Status:** EXPERIMENT (2026-11-29); data-quality **GO for a larger training
+  run**, with no held-out conversion gain at this scale. Does not change D51 or
+  any default.
+- **Decision:**
+  - Add a matched control generator (`nearmate_random_control_v1`): uniform
+    random legal KQ/KR positions with the strong side to move that are not
+    forced mates within 7 plies. It fixes material, family and side to move,
+    removing pilot 1's first-move confound.
+  - Add `fixed_updates_per_cycle` (new identity only when enabled) so arms with
+    different position counts can consume the same training-example budget.
+    It is capped by `max_updates`; `None` keeps the reuse-target plan.
+  - Add `--split train|held_out|all` to `near-mate-baseline` for held-out
+    evaluation of candidates.
+- **Pilot 2 (pre-registered; treatment vs matched control):**
+  - 48 verified near-mate train FENs vs 48 matched random strong-side FENs.
+  - Same frozen Micro step-0 reference `7556657b...`, seed `20261130`,
+    16 sims, argmax from ply 0, no root noise, solver off, 64-ply cap,
+    3 cycles x 32 games, 64 updates/cycle (192 per arm; 1,024 examples/cycle).
+- **Result:** treatment **31/96 decisive** (all stronger-side checkmates) vs
+  control **0/96** (96 draws: 15 insufficient, 81 threefold). Both shares are
+  **+0.32292 absolute** (required +0.15), both replays audit clean, zero
+  inference errors. Data-quality screen passes.
+- **Held-out (descriptive):** treatment candidate **2/16**, control candidate
+  **3/16**, shared reference **2/16** on the 16 held-out near-mate positions at
+  16 sims. No candidate converted a held-out mate-in-5/7. The treatment did not
+  beat control/reference; this is **no evidence of improved conversion**.
+- **Calibration:** the first execution had the same self-play metrics but 97
+  vs 181 updates; it is retained under `pilot2/calibration/` and is not the
+  verdict. The amendment and fixed budget were written before the rerun.
+- **Caveats:** the treatment is edge-biased near-mate; the control is uniform
+  random with matched material/family/side-to-move but different geometry. No
+  promotion occurred, the Micro arena was uninformative, and self-play still
+  used the frozen reference. Micro 16-sim CPU is not comparable to F10 64-sim
+  CUDA.
+- **Tests:** `fixed_updates_per_cycle_forces_the_plan_and_is_a_new_identity`,
+  `nearmate_pilot2_configs_are_matched_and_distinct`,
+  `random_control_is_legal_strong_to_move_and_not_near_mate`,
+  `random_control_is_deterministic`,
+  `baseline_selection_can_use_the_held_out_split`; full workspace gate
+  (254 passed, 0 failed, 1 ignored).
+- **Evidence:** `docs/evidence/phase4/nearmate/pilot2/` including the
+  pre-registration, amendment, independent control audit, start audit,
+  per-cycle reports, held-out evaluations and calibration.
+
 ## Rejected / deferred
 
 - **tch-rs**, **Candle**: deferred fallbacks (see `ARCHITECTURE.md`).

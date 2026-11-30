@@ -2429,3 +2429,61 @@ screening result on 32 games per arm, not a strength claim.
 - Micro 16-sim CPU is not comparable to the F10 64-sim Windows evidence.
 
 Report and evidence: `docs/evidence/phase4/nearmate/pilot/`.
+
+## Larger matched near-mate pilot (2026-11-29; pre-registered, data quality)
+
+Pilot 2 removes the pilot 1 side-to-move confound. Both arms use a fixed 48-FEN
+`start_fens` set (24 KQvK + 24 KRvK), strong side to move, the same frozen
+Micro step-0 reference `7556657b...`, seed `20261130`, 16 sims, argmax from
+ply 0, no root noise, solver off, 64-ply cap, 3 cycles x 32 games (96 per arm),
+and `fixed_updates_per_cycle = 64` (1,024 examples/cycle; 192 updates per arm).
+
+- Treatment: the 48 verified near-mate train FENs.
+- Control: 48 uniform random legal KQ/KR positions with the strong side to
+  move, explicitly **not** forced mates within 7 plies
+  (`nearmate_random_control_v1`, seed `20261130`).
+
+**Result (MEASURED).**
+
+| metric | treatment | control |
+|---|---:|---:|
+| games | 96 | 96 |
+| decisive | **31** | **0** |
+| stronger-side wins | **31** | **0** |
+| draws | 65 | 96 |
+| checkmates | 31 | 0 |
+| insufficient material | 25 | 15 |
+| threefold repetition | 40 | 81 |
+| decisive / conversion share | **0.32292** | **0.00000** |
+| mean plies | 8.02 | 15.28 |
+| positions | 770 | 1,467 |
+| updates | 192 | 192 |
+| inference errors | 0 | 0 |
+| replay audit | clean | clean |
+
+The pre-registered screen (both decisive and conversion shares at least +0.15
+absolute over control) passes at **+0.32292**; **GO for a larger training run**
+on data quality. Both arms ran the matched 192 updates and neither was flagged
+`unhealthy`; the control reused 1.93-2.44x and the treatment 3.13-5.20x.
+
+**Held-out evaluation (descriptive, 16 near-mate positions, 16 sims).**
+Treatment candidate **2/16**, control candidate **3/16**, shared reference
+**2/16**. No candidate converted a held-out mate-in-5 or mate-in-7. The
+treatment candidate did not beat the control or reference, so this is **no
+evidence of improved conversion**; it is a tiny diagnostic, not a strength
+test.
+
+**Caveats.**
+
+- The treatment is edge-biased near-mate; the control is uniform random with
+  matched material/family/side-to-move but different king geometry.
+- No promotion occurred; the Micro arena was uninformative and self-play still
+  used the frozen reference. Training only affected the candidate checkpoints.
+- The first execution (calibration) had the same 31/96 vs 0/96 self-play
+  metrics but 97 vs 181 updates; it is retained under
+  `docs/evidence/phase4/nearmate/pilot2/calibration/` and is not the verdict.
+  The amendment and fixed update budget are pre-registered in
+  `PREREGISTRATION_AMENDMENT.md`.
+- Micro 16-sim CPU is not comparable to the F10 64-sim Windows evidence.
+
+Report and evidence: `docs/evidence/phase4/nearmate/pilot2/`.

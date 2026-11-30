@@ -1,0 +1,22 @@
+{
+  "treatment_start_fens": 48,
+  "treatment_family": {
+    "KRvK": 24,
+    "KQvK": 24
+  },
+  "treatment_in_train": 48,
+  "treatment_in_heldout": 0,
+  "control_start_fens": 48,
+  "control_family": {
+    "KQvK": 24,
+    "KRvK": 24
+  },
+  "control_in_control_set": 48,
+  "control_in_train": 0,
+  "control_in_heldout": 0,
+  "control_set_positions": 48,
+  "control_audit_ok": true,
+  "fixed_updates_per_cycle_treat": 64,
+  "fixed_updates_per_cycle_control": 64,
+  "ok": true
+}

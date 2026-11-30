@@ -70,6 +70,12 @@ Phase 4 so far:
   evidence: no promotion occurred, the arena was uninformative, and the
   control differs in side-to-move distribution. See
   `docs/evidence/phase4/nearmate/pilot/REPORT.md`.
+- **Larger matched pilot (2026-11-29):** with a strong-side-to-move random
+  control and a fixed 1,024-example/cycle budget, the 48 verified starts
+  produced 31/96 decisive games versus 0/96. The data-quality screen passes,
+  but the held-out evaluation (2/16 treatment, 3/16 control, 2/16 reference)
+  shows no evidence of improved conversion. See
+  `docs/evidence/phase4/nearmate/pilot2/REPORT.md`.
 - **Value-head diagnostics (partial):**
   - The value head is *calibrated* to its data and learns and unlearns
     within about 50 updates.

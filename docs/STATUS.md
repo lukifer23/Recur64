@@ -508,6 +508,26 @@ Micro step-0 reference for both arms. Only the start source differs.
   change self-play. This is data-quality evidence, not a strength claim.
 - Report: `docs/evidence/phase4/nearmate/pilot/REPORT.md`.
 
+### Larger matched pilot (2026-11-29)
+
+Pre-registered, strong-side-to-move material/family matched control, fixed
+64 updates/cycle (1,024 examples/cycle), 3 cycles x 32 games (96 per arm),
+Micro step-0 reference, 16 sims, argmax from ply 0.
+
+- **Treatment (48 verified near-mate starts):** **31/96 decisive**, all 31
+  stronger-side wins; 65 draws (25 insufficient material, 40 threefold).
+- **Control (48 random strong-side-to-move, not mate <=7):** **0/96**; 96 draws
+  (15 insufficient material, 81 threefold).
+- Both shares are **+0.32292 absolute** over control (pre-registered threshold
+  +0.15); both replays audit clean, zero inference errors. Both arms ran 192
+  updates. **Data-quality screen: GO for a larger training run.**
+- **Held-out evaluation (16 near-mate positions, 16 sims):** treatment
+  candidate **2/16**, control candidate **3/16**, shared reference **2/16**.
+  No evidence of improved held-out conversion; this is descriptive and tiny.
+- No promotion; the Micro arena was uninformative; self-play still used the
+  frozen reference. This is data-quality evidence, not a strength claim.
+- Report: `docs/evidence/phase4/nearmate/pilot2/REPORT.md`.
+
 ## NOT RUN
 
 - P4.6 bounded qualification and the P4.7 R10 entry decision.

@@ -1,0 +1,98 @@
+Recur64 near-mate pilot 2 — exact commands (Linux, 2026-11-29)
+================================================================
+
+Setup:
+
+    export PATH="$HOME/.cargo/bin:$PATH"
+    cd $HOME/Projects/Recur64-nearmate
+
+Control set generation (matched strong-side-to-move random KQ/KR, not a
+forced mate within 7 plies):
+
+    ./target/release/recur64 near-mate-control \
+        --output runs/nearmate-control-v1 \
+        --per-family 24 --max-mate-plies 7 --seed 20261130
+
+Independent control audit (pure Python minimax at 7 plies, canonical keys,
+material/side/legality, and overlap checks):
+
+    python3 docs/evidence/phase4/nearmate/pilot2/audit_control.py \
+        runs/nearmate-control-v1/control-positions.jsonl \
+        docs/evidence/phase4/nearmate/positions.jsonl \
+        > runs/nearmate-control-v1/audit-control.json
+
+Start-set audit (treatment 48 train-only, control 48 control-only, 24/24,
+fixed update 64):
+
+    python3 docs/evidence/phase4/nearmate/pilot2/audit_starts.py . \
+        > docs/evidence/phase4/nearmate/pilot2/start-audit.json
+
+Gate (run before the recorded experiment; 254 passed, 0 failed, 1 ignored):
+
+    cargo fmt --all --check
+    cargo clippy --workspace --all-targets
+    cargo test --workspace --release
+    cargo build --release -p recur64-cli
+
+Recorded treatment (3 cycles x 32 games, 64 updates/cycle):
+
+    ./target/release/recur64 pilot \
+        --config configs/experiments/nearmate-pilot2-treat.toml \
+        --run-dir runs/nearmate-pilot2-treat --force
+
+Recorded matched control:
+
+    ./target/release/recur64 pilot \
+        --config configs/experiments/nearmate-pilot2-control.toml \
+        --run-dir runs/nearmate-pilot2-control --force
+
+Replay and draw diagnostics:
+
+    ./target/release/recur64 replay-audit \
+        --input runs/nearmate-pilot2-treat/replay
+    ./target/release/recur64 replay-audit \
+        --input runs/nearmate-pilot2-control/replay
+    ./target/release/recur64 draw-report \
+        --replay runs/nearmate-pilot2-treat/replay \
+        --games-per-cycle 32 \
+        --output runs/nearmate-pilot2-treat/draw-report
+    ./target/release/recur64 draw-report \
+        --replay runs/nearmate-pilot2-control/replay \
+        --games-per-cycle 32 \
+        --output runs/nearmate-pilot2-control/draw-report
+
+Held-out near-mate evaluation (16 held-out positions, 8 per family; 16 sims,
+argmax from ply 0, solver off, 32-ply cap):
+
+    ./target/release/recur64 near-mate-baseline \
+        --positions docs/evidence/phase4/nearmate/positions.jsonl \
+        --config configs/smoke.toml \
+        --checkpoint runs/nearmate-pilot2-treat/checkpoints/candidate \
+        --output runs/nearmate-pilot2-heldout/treat-candidate.json \
+        --label heldout-treat-candidate \
+        --split held_out --positions-per-family 8 --ply-cap 32 --seed 0
+
+    ./target/release/recur64 near-mate-baseline \
+        --positions docs/evidence/phase4/nearmate/positions.jsonl \
+        --config configs/smoke.toml \
+        --checkpoint runs/nearmate-pilot2-control/checkpoints/candidate \
+        --output runs/nearmate-pilot2-heldout/control-candidate.json \
+        --label heldout-control-candidate \
+        --split held_out --positions-per-family 8 --ply-cap 32 --seed 0
+
+    ./target/release/recur64 near-mate-baseline \
+        --positions docs/evidence/phase4/nearmate/positions.jsonl \
+        --config configs/smoke.toml \
+        --checkpoint runs/nearmate-pilot2-treat/checkpoints/reference \
+        --output runs/nearmate-pilot2-heldout/reference.json \
+        --label heldout-reference \
+        --split held_out --positions-per-family 8 --ply-cap 32 --seed 0
+
+Calibration note: the first pilot 2 execution used the same commands/configs
+before `fixed_updates_per_cycle = 64` was added. It produced identical
+self-play metrics (31/96 vs 0/96) but 97 vs 181 updates; it is retained under
+`docs/evidence/phase4/nearmate/pilot2/calibration/` and is not the recorded
+verdict. The recorded run is `6deb893` with the fixed 64-update/cycle budget.
+
+No secrets, device UUIDs, serials or hostnames are recorded. Replay shards and
+checkpoints remain in the gitignored `runs/` tree.
