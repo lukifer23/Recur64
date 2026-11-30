@@ -24,7 +24,7 @@ This is deliberately different from D51. D51 generated uniformly random won-mate
 | target | 32 verified positions per family |
 | attempts | 200,000 per family |
 | wall limit | 300 s per family (main generation and the optional probe) |
-| split | 25% held out (`round(n * 0.25)`, lowest SHA-256 ranks) |
+| split ratio | 25% held out (`round(n * 0.25)`, lowest SHA-256 ranks) |
 | rules | Rules Profile V1, standard chess, cozy-chess 0.3.4 |
 | labels | none; no tablebase, engine, material reward or adjudication |
 
@@ -39,6 +39,11 @@ iterates odd bounds 1, 3, 5, 7, recording the minimal one. Threefold repetition
 is tracked along the line under Rules Profile V1; the halfmove clock starts at
 0 and the bound is 7 plies, so the 50-move rule cannot bind. There is no
 history before the generated start position, so a repetition count starts at 1.
+
+All positions are standard FEN and flow through the existing
+`GameState` / Observation V1 / Action V1 path when searched; the labelled
+baseline exercises exactly that path. The verifier uses the same
+`recur64-core` cozy-chess legal move generation as the rest of the repository.
 
 ### How duplicates and split leakage are prevented
 
