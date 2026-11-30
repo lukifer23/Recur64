@@ -76,6 +76,12 @@ Phase 4 so far:
   but the held-out evaluation (2/16 treatment, 3/16 control, 2/16 reference)
   shows no evidence of improved conversion. See
   `docs/evidence/phase4/nearmate/pilot2/REPORT.md`.
+- **Staged closed-loop pilot (2026-11-29):** with 8 cycles × 64 games, staged
+  starts and candidate-generated self-play, the data-quality screen passed
+  (159/512 vs 0/512 decisive) but held-out conversion failed: reference
+  **29/128**, treatment final **13/128**, control final **14/128**. The
+  closed loop drifted into draws as stages hardened; do not scale this design.
+  See `docs/evidence/phase4/nearmate/pilot3/REPORT.md`.
 - **Value-head diagnostics (partial):**
   - The value head is *calibrated* to its data and learns and unlearns
     within about 50 updates.

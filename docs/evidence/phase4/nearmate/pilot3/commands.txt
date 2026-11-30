@@ -1,0 +1,101 @@
+Recur64 near-mate pilot 3 — exact commands (Linux, 2026-11-29)
+================================================================
+
+Setup:
+
+    export PATH="$HOME/.cargo/bin:$PATH"
+    cd $HOME/Projects/Recur64-nearmate
+
+Larger corpus (256 per family -> 192 train + 64 held-out per family):
+
+    ./target/release/recur64 near-mate \
+        --config configs/experiments/nearmate-v2.toml \
+        --output runs/nearmate-v2
+
+Matched strong-side-to-move random control (192 per family; not mate <=7):
+
+    ./target/release/recur64 near-mate-control \
+        --output runs/nearmate-control-v2 \
+        --per-family 192 --max-mate-plies 7 --seed 20261201
+
+Independent control audit (full 384-position Python minimax at 7 plies):
+
+    python3 docs/evidence/phase4/nearmate/pilot2/audit_control.py \
+        runs/nearmate-control-v2/control-positions.jsonl \
+        runs/nearmate-v2/positions.jsonl \
+        > runs/nearmate-control-v2/audit-control.json
+
+Start/stage audit:
+
+    python3 docs/evidence/phase4/nearmate/pilot3/audit_starts.py . \
+        > docs/evidence/phase4/nearmate/pilot3/start-audit.json
+
+Gate (before the recorded runs; 258 passed, 0 failed, 1 ignored):
+
+    cargo fmt --all --check
+    cargo clippy --workspace --all-targets
+    cargo test --workspace --release
+    cargo build --release -p recur64-cli
+
+Recorded staged closed-loop treatment (8 cycles x 64 games; stages:
+mate-in-1 for cycles 0-1, +mate-in-3 for cycles 2-4, all train for cycles 5-7;
+always-candidate self-play; 64 updates/cycle):
+
+    ./target/release/recur64 pilot \
+        --config configs/experiments/nearmate-pilot3-treat.toml \
+        --run-dir runs/nearmate-pilot3-treat --force
+
+Recorded matched control (384 random strong-side starts, same loop/budget):
+
+    ./target/release/recur64 pilot \
+        --config configs/experiments/nearmate-pilot3-control.toml \
+        --run-dir runs/nearmate-pilot3-control --force
+
+Replay and draw diagnostics:
+
+    ./target/release/recur64 replay-audit \
+        --input runs/nearmate-pilot3-treat/replay
+    ./target/release/recur64 replay-audit \
+        --input runs/nearmate-pilot3-control/replay
+    ./target/release/recur64 draw-report \
+        --replay runs/nearmate-pilot3-treat/replay \
+        --games-per-cycle 64 \
+        --output runs/nearmate-pilot3-treat/draw-report
+    ./target/release/recur64 draw-report \
+        --replay runs/nearmate-pilot3-control/replay \
+        --games-per-cycle 64 \
+        --output runs/nearmate-pilot3-control/draw-report
+
+Primary held-out evaluation (128 held-out near-mate positions, 64/family;
+16 sims, argmax from ply 0, solver off, 32-ply cap):
+
+    ./target/release/recur64 near-mate-baseline \
+        --positions docs/evidence/phase4/nearmate/pilot3/corpus/positions.jsonl \
+        --config configs/smoke.toml \
+        --checkpoint runs/nearmate-pilot3-treat/checkpoints/candidate \
+        --output runs/nearmate-pilot3-heldout/treat-candidate.json \
+        --label heldout-treat-candidate \
+        --split held_out --positions-per-family 64 --ply-cap 32 --seed 0
+
+    ./target/release/recur64 near-mate-baseline \
+        --positions docs/evidence/phase4/nearmate/pilot3/corpus/positions.jsonl \
+        --config configs/smoke.toml \
+        --checkpoint runs/nearmate-pilot3-control/checkpoints/candidate \
+        --output runs/nearmate-pilot3-heldout/control-candidate.json \
+        --label heldout-control-candidate \
+        --split held_out --positions-per-family 64 --ply-cap 32 --seed 0
+
+    ./target/release/recur64 near-mate-baseline \
+        --positions docs/evidence/phase4/nearmate/pilot3/corpus/positions.jsonl \
+        --config configs/smoke.toml \
+        --checkpoint runs/nearmate-pilot3-treat/checkpoints/reference \
+        --output runs/nearmate-pilot3-heldout/reference.json \
+        --label heldout-reference \
+        --split held_out --positions-per-family 64 --ply-cap 32 --seed 0
+
+Optional 64-sim confirmation on the same 128 positions uses
+`configs/experiments/micro-64sim.toml` and the same three checkpoints.
+
+The runs are time-boxed to 120 minutes each. Generated replay/checkpoints stay
+under the gitignored `runs/` tree; compact evidence is copied to the pilot3
+evidence directory.

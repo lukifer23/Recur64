@@ -528,6 +528,28 @@ Micro step-0 reference, 16 sims, argmax from ply 0.
   frozen reference. This is data-quality evidence, not a strength claim.
 - Report: `docs/evidence/phase4/nearmate/pilot2/REPORT.md`.
 
+### Staged closed-loop pilot (2026-11-29)
+
+Larger 256-per-family corpus, 8 cycles x 64 games, staged starts (mate-in-1 ->
++mate-in-3 -> all), experimental `always_candidate` self-play, fixed 64
+updates/cycle. Matched strong-side random control.
+
+- **Data-quality screen: GO.** Treatment **159/512** decisive (31.05%) vs
+  control **0/512**; both shares +0.31055 (required +0.15); clean audits,
+  0 inference errors, 512 updates each.
+- **Held-out conversion: NO-GO.** On 128 held-out near-mate positions at 16
+  sims: reference **29/128** (22.66%), treatment final **13/128** (10.16%),
+  control final **14/128** (10.94%). The treatment is 12.5 points below the
+  reference; the best held-out model is the frozen reference.
+- The closed loop degraded: treatment cycle 0 converted 61/64, then 35, 18, 14,
+  15, 9, 1, 6 as stages hardened. Narrow repeated easy data overfit the early
+  stage; the fixed stage clock advanced before competence was stable; forced
+  candidate self-play compounded draw drift.
+- **Do not scale this design.** Next: conversion-gated, diverse, adaptive
+  curriculum (validation split for gating; many more unique starts; update
+  budget sized to unique positions), then F10/CUDA if Micro still fails.
+- Report: `docs/evidence/phase4/nearmate/pilot3/REPORT.md`.
+
 ## NOT RUN
 
 - P4.6 bounded qualification and the P4.7 R10 entry decision.

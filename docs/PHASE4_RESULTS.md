@@ -2487,3 +2487,53 @@ test.
 - Micro 16-sim CPU is not comparable to the F10 64-sim Windows evidence.
 
 Report and evidence: `docs/evidence/phase4/nearmate/pilot2/`.
+
+## Staged closed-loop near-mate pilot (2026-11-29; held-out NO-GO)
+
+Pilot 3 gave the curriculum more room and time: a 256-per-family corpus
+(384 train / 128 held-out), 8 cycles x 64 games, staged starts (mate-in-1 for
+cycles 0-1, +mate-in-3 for 2-4, all 384 for 5-7), 64 updates/cycle, and an
+experimental `always_candidate` loop where each candidate generates the next
+cycle's self-play. Matched control: 384 random strong-side-to-move KQ/KR
+positions, not mate <=7, same loop and budget. Micro width 192, head v2,
+16 sims, frozen reference `7556657b...`, seed `20261201`.
+
+**Data quality (MEASURED).** Treatment **159/512** decisive (31.05%, all
+stronger-side wins) vs control **0/512**. Both decisive and conversion shares
+are +0.31055 (pre-registered threshold +0.15); both replays audit clean, zero
+inference errors, 512 updates each. Data-quality screen: **GO**.
+
+**Held-out (MEASURED, 128 positions, 16 sims).**
+
+| checkpoint | delivered / 128 | mate-in-1 | mate-in-3 | mate-in-5 | mate-in-7 |
+|---|---:|---:|---:|---:|---:|
+| frozen reference | **29 (22.66%)** | 15/18 | 10/48 | 4/37 | 0/25 |
+| treatment final | **13 (10.16%)** | 10/18 | 2/48 | 1/37 | 0/25 |
+| control final | **14 (10.94%)** | 9/18 | 4/48 | 1/37 | 0/25 |
+| control snapshot-000 | 26 (20.31%) | 17/18 | 7/48 | 1/37 | 1/25 |
+
+The pre-registered held-out GO fails both ways: treatment is 0.8 points below
+control and 12.5 points below the reference. The best held-out model is the
+**frozen reference**.
+
+**Failure mode (MEASURED/INFERRED).**
+
+- Treatment conversion by cycle: 61, 35, 18, 14, 15, 9, 1, 6 of 64. The early
+  mate-in-1 stage collapsed before the clock advanced.
+- Cycle 0 had 131 positions and 1,024 examples (reuse 7.82): the candidate
+  memorized the 52 starts (61/64) but converted only 7/18 held-out mate-in-1.
+- The fixed 1,024-example budget was wrong across stages: later cycles
+  generated 1,200-1,500 positions and used only a subset (reuse 0.71-0.89),
+  while the easy stage over-reused.
+- `always_candidate` let degraded candidates generate draw-heavy data; there
+  was no conversion-based gate. The general arena could not see the drift.
+- No candidate converted more than 1/37 mate-in-5 or any mate-in-7; Micro
+  capacity is a hard limit for the deep bands.
+
+**Next.** Do not scale this design. Add a conversion-gated, diverse, adaptive
+curriculum: a validation split for gating, many more unique starts, an update
+budget sized to unique positions, and stage advancement only when validation
+conversion is stable. If a gated Micro run still fails on 3/5-ply bands, move
+to F10/CUDA.
+
+Report and evidence: `docs/evidence/phase4/nearmate/pilot3/`.

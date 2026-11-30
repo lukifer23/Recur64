@@ -974,6 +974,49 @@ Architecture decision records. Status values: **ACCEPTED**, **PENDING**,
   pre-registration, amendment, independent control audit, start audit,
   per-cycle reports, held-out evaluations and calibration.
 
+## D58 - Staged closed-loop near-mate pilot: data GO, held-out NO-GO
+
+- **Status:** EXPERIMENT (2026-11-29). The data-quality screen passes; the
+  held-out conversion screen fails. **Do not scale this design.**
+- **Decision:**
+  - Add `start_fens_stages`: stage-specific fixed starts selected by pilot
+    cycle, with the sum of stage cycles equal to `cycles` (new identity
+    `start_fens_stages_v1`).
+  - Add `snapshot_policy = "always_candidate"`: each candidate generates the
+    next cycle's self-play even when the arena is uninformative. It is
+    experimental, opt-in, and recorded in the identity; it is not a mainline
+    default.
+  - Both are used only by the pilot 3 experiment configs.
+- **Pilot 3:** 384 near-mate train positions (52 mate-in-1; 182 <=3; 384 all),
+  8 cycles x 64 games, 64 updates/cycle, staged advancement, always-candidate
+  loop. Matched control: 384 random strong-side KQ/KR starts, not mate <=7,
+  same loop/budget. Mathematical/frozen reference `7556657b...`, seed
+  `20261201`.
+- **Data-quality result:** treatment **159/512** decisive (31.05%) vs control
+  **0/512**; +0.31055 on both shares, clean audits, 0 errors. **GO.**
+- **Held-out result (128 positions, 16 sims):** reference **29/128** (22.66%),
+  treatment final **13/128** (10.16%), control final **14/128** (10.94%),
+  treatment best snapshot 13. The held-out GO fails; the frozen reference is
+  the best model. Treatment conversion collapsed by cycle: 61, 35, 18, 14, 15,
+  9, 1, 6 of 64.
+- **Why:** early-stage data was narrow and reused 7.82x; the candidate
+  memorized the 52 starts (61/64) but converted 7/18 held-out mate-in-1. The
+  fixed stage clock advanced before competence stabilized; later cycles
+  under-used their larger position volume at the fixed 1,024-example budget;
+  forced candidate self-play compounded draw drift. No candidate converted
+  more than 1/37 mate-in-5 or any mate-in-7.
+- **Next:** conversion-gated, diverse, adaptive curriculum. Use a separate
+  validation split for gates; generate many more unique starts; size the
+  update budget to unique positions; advance stages only when validation
+  conversion is stable. If Micro still fails, move to F10/CUDA. Do not run the
+  current design longer.
+- **Tests:** `start_fens_stages_are_validated_and_new_identity`,
+  `always_candidate_snapshot_is_a_new_identity_only_when_enabled`,
+  `staged_start_fens_select_by_cycle`,
+  `nearmate_pilot3_configs_are_valid_and_matched`; full workspace gate
+  (258 passed, 0 failed, 1 ignored).
+- **Evidence:** `docs/evidence/phase4/nearmate/pilot3/`.
+
 ## Rejected / deferred
 
 - **tch-rs**, **Candle**: deferred fallbacks (see `ARCHITECTURE.md`).

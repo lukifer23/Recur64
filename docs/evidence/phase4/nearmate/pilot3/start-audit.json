@@ -1,0 +1,43 @@
+{
+  "treatment_stages": [
+    {
+      "stage": 0,
+      "cycles": 2,
+      "fens": 52,
+      "in_train": 52,
+      "in_held_out": 0,
+      "unknown": 0
+    },
+    {
+      "stage": 1,
+      "cycles": 3,
+      "fens": 182,
+      "in_train": 182,
+      "in_held_out": 0,
+      "unknown": 0
+    },
+    {
+      "stage": 2,
+      "cycles": 3,
+      "fens": 384,
+      "in_train": 384,
+      "in_held_out": 0,
+      "unknown": 0
+    }
+  ],
+  "treatment_stage_cycles_sum": 8,
+  "treatment_cycles": 8,
+  "treatment_total_stage_fens": 384,
+  "control_start_fens": 384,
+  "control_in_control_set": 384,
+  "control_in_train": 0,
+  "control_in_held_out": 0,
+  "control_set_positions": 384,
+  "control_audit_ok": true,
+  "snapshot_policy_treat": "always_candidate",
+  "snapshot_policy_control": "always_candidate",
+  "fixed_updates_per_cycle": 64,
+  "games_per_cycle": 64,
+  "cycles": 8,
+  "ok": true
+}
