@@ -1,0 +1,80 @@
+# Recur64 bounded near-mate reverse-curriculum pilot.
+#
+# Pre-registered in docs/evidence/phase4/nearmate/pilot/PREREGISTRATION.md.
+# This is a data-quality screening pilot, not a strength evaluation.
+run_id = "nearmate-pilot-control"
+device = "cpu"
+precision = "fp32"
+recurrence = 1
+model_profile = "micro"
+seed = 20261129
+
+# Frozen shared step-0 Micro reference, generated with
+# `freeze-reference --config configs/smoke.toml`.
+reference_checkpoint = "runs/nearmate-v1/baseline-reference"
+reference_model_id = "7556657bf925225604c4bc0a4b418f0b2325a452096c386e5c2040c34b281018"
+
+# Endgame-appropriate exploration: argmax from ply 0, no root noise.
+simulations_per_move = 16
+c_puct = 1.0
+temperature = 1.0
+argmax_after_ply = 0
+root_dirichlet_alpha = 0.3
+root_dirichlet_epsilon = 0.0
+ply_cap = 64
+search_leaves_in_flight = 1
+search_solver = false
+
+# Bounded collection: 2 cycles x 16 games, 8 concurrent.
+games_per_cycle = 16
+concurrent_games = 8
+cpu_workers = 8
+max_inference_batch = 16
+batch_timeout_us = 500
+
+# Replay and learner.
+shard_max_games = 64
+replay_max_positions = 100000
+replay_reuse_target = 2.0
+lr = 3.0e-4
+train_batch = 16
+accumulation_steps = 1
+planned_updates = 32
+warmup_updates = 4
+max_updates = 16
+
+# Evaluation / promotion. The arena is general-play instrumentation only.
+arena_games = 8
+opening_suite = "configs/openings-v1.toml"
+arena_tree_policy = "root_player_v1"
+snapshot_policy = "conservative"
+trainer_policy = "continuous"
+promotion_score_floor = 0.5
+promotion_min_decisive_games = 4
+
+# Execution bounds.
+cycles = 2
+run_budget_minutes = 20
+position_budget = 100000
+
+# No standard-start games exist in these 100% curriculum runs, so the D49
+# health stops are disabled; the curriculum subset is analysed directly.
+[endgame_curriculum]
+fraction = 1.0
+families = ["KQvK", "KRvK"]
+
+[health_stops]
+
+[model]
+width = 192
+heads = 6
+ffn = 384
+input_blocks = 0
+core_blocks = 4
+output_blocks = 0
+squares = 64
+in_features = 119
+policy_dim = 128
+wdl_classes = 3
+promo_codes = 5
+rms_eps = 1e-5

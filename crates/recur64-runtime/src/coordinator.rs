@@ -68,7 +68,8 @@ pub struct SelfPlayMetrics {
     /// Games from the configured start (all games without a curriculum).
     /// Health stops and cross-run comparisons read this subset.
     pub standard_start: StartSubset,
-    /// Games from generated endgames (D51); `None` without a curriculum.
+    /// Games from a curriculum start (D51 generated endgames or a configured
+    /// fixed start set); `None` without a curriculum.
     pub curriculum: Option<StartSubset>,
     pub inference: MetricsSnapshot,
 }
@@ -137,15 +138,14 @@ fn start_subsets(cfg: &RunConfig, records: &[GameRecord]) -> (StartSubset, Optio
     let mut standard = StartSubset::default();
     let mut curriculum = StartSubset::default();
     for r in records {
-        match &cfg.endgame_curriculum {
-            Some(c) if c.is_curriculum_game(r.game_id) => curriculum.push(r),
-            _ => standard.push(r),
+        if cfg.is_curriculum_game(r.game_id) {
+            curriculum.push(r);
+        } else {
+            standard.push(r);
         }
     }
-    (
-        standard.finish(),
-        cfg.endgame_curriculum.as_ref().map(|_| curriculum.finish()),
-    )
+    let enabled = cfg.endgame_curriculum.is_some() || cfg.start_fens.is_some();
+    (standard.finish(), enabled.then(|| curriculum.finish()))
 }
 
 /// Mean visit-target entropy and top-1 share over a set of plies.
@@ -367,6 +367,15 @@ pub struct RootSearchSummary {
 }
 
 /// [`collect_parallel`] that also returns root-search diagnostics.
+/// Salt mixed into the start-set index so it has its own stream.
+const START_FENS_SEED_SALT: u64 = 0x4E4D_5354_0000_0001;
+
+fn start_fens_index(seed: u64, game_id: u64, len: usize) -> usize {
+    debug_assert!(len > 0);
+    let mut rng = recur64_search::Rng::new(seed ^ START_FENS_SEED_SALT ^ game_id);
+    (rng.next_u64() % len as u64) as usize
+}
+
 pub(crate) fn collect_parallel_diag(
     cfg: &RunConfig,
     evaluator: &dyn Evaluator,
@@ -402,6 +411,14 @@ pub(crate) fn collect_parallel_diag(
             .map_err(|e| anyhow::anyhow!("invalid configured start_fen: {e}"))?,
         None => GameState::startpos(),
     };
+    let start_fens = match &cfg.start_fens {
+        Some(_) => {
+            let positions = cfg.start_fens_positions()?;
+            anyhow::ensure!(!positions.is_empty(), "start_fens must not be empty");
+            Some(std::sync::Arc::new(positions))
+        }
+        None => None,
+    };
     let next = std::sync::atomic::AtomicU64::new(0);
     let mut records: Vec<GameRecord> = Vec::new();
 
@@ -413,6 +430,7 @@ pub(crate) fn collect_parallel_diag(
             let search_record = search_record.clone();
             let seed = cfg.seed;
             let start_state = start_state.clone();
+            let start_fens = start_fens.clone();
             let next = &next;
             let (diag_all, diag_trainable) = (&diag_all, &diag_trainable);
             handles.push(scope.spawn(move || {
@@ -433,9 +451,10 @@ pub(crate) fn collect_parallel_diag(
                     let game_id = game_id_base.wrapping_add(game_index as u64);
                     let game_seed = selfplay_game_seed(seed, game_id);
                     let mut rng = recur64_search::Rng::new(game_seed);
-                    // D51: curriculum games start from a generated endgame.
-                    let start = match &cfg.endgame_curriculum {
-                        Some(c) if c.is_curriculum_game(game_id) => {
+                    // Curriculum starts: D51 generated endgames or a fixed
+                    // configured set (e.g. verified near-mate train positions).
+                    let start = if let Some(c) = &cfg.endgame_curriculum {
+                        if c.is_curriculum_game(game_id) {
                             match c.start_position(seed, game_id) {
                                 Ok(s) => s,
                                 Err(e) => {
@@ -443,8 +462,17 @@ pub(crate) fn collect_parallel_diag(
                                     continue;
                                 }
                             }
+                        } else {
+                            start_state.clone()
                         }
-                        _ => start_state.clone(),
+                    } else if let Some(fens) = &start_fens {
+                        if cfg.is_start_fens_game(game_id) {
+                            fens[start_fens_index(seed, game_id, fens.len())].clone()
+                        } else {
+                            start_state.clone()
+                        }
+                    } else {
+                        start_state.clone()
                     };
                     match play_game_from(ev, &sp, &mut rng, start) {
                         Ok(mut g) => {
@@ -896,6 +924,64 @@ mod collection_tests {
     fn cfg() -> RunConfig {
         RunConfig::from_toml_str("run_id = 'test'\ngames_per_cycle = 2\nconcurrent_games = 2\n[model]\nwidth = 32\nheads = 4\nffn = 64\ninput_blocks = 0\ncore_blocks = 1\noutput_blocks = 0\n").unwrap()
     }
+    #[test]
+    fn start_fens_games_start_from_the_configured_set_and_are_split() {
+        let mut config = cfg();
+        config.games_per_cycle = Some(8);
+        config.concurrent_games = Some(4);
+        config.cpu_workers = 4;
+        config.simulations_per_move = 4;
+        config.ply_cap = 16;
+        let kq = "8/8/8/4k3/8/8/3Q4/4K3 w - - 0 1";
+        let kr = "8/8/8/4k3/8/8/3R4/4K3 w - - 0 1";
+        config.start_fens = Some(vec![kq.into(), kr.into()]);
+        config.start_fens_fraction = 0.5;
+        let set: std::collections::HashSet<String> = config
+            .start_fens
+            .as_ref()
+            .unwrap()
+            .iter()
+            .cloned()
+            .collect();
+        let ev = recur64_search::FixedEvaluator::uniform(0.0);
+        let deadline = Instant::now() + Duration::from_secs(60);
+        let (records, _) =
+            collect_parallel_diag(&config, &ev, &CancelToken::new(), deadline, 8).unwrap();
+        assert_eq!(records.len(), 8);
+        let startpos = GameState::startpos().to_fen();
+        let mut curriculum_games = 0;
+        for r in &records {
+            if config.is_start_fens_game(r.game_id) {
+                assert!(set.contains(&r.start_fen), "{}", r.start_fen);
+                curriculum_games += 1;
+            } else {
+                assert_eq!(r.start_fen, startpos);
+            }
+        }
+        assert_eq!(curriculum_games, 4);
+        let m = selfplay_metrics(
+            &config,
+            &records,
+            crate::inference::InferenceMetrics::default().snapshot(),
+        );
+        assert_eq!(m.standard_start.games, 4);
+        assert_eq!(m.curriculum.expect("curriculum subset").games, 4);
+
+        // Fraction 1.0: every game comes from the set.
+        config.start_fens_fraction = 1.0;
+        let (records, _) =
+            collect_parallel_diag(&config, &ev, &CancelToken::new(), deadline, 16).unwrap();
+        assert_eq!(records.len(), 8);
+        assert!(records.iter().all(|r| set.contains(&r.start_fen)));
+        let m = selfplay_metrics(
+            &config,
+            &records,
+            crate::inference::InferenceMetrics::default().snapshot(),
+        );
+        assert_eq!(m.standard_start.games, 0);
+        assert_eq!(m.curriculum.expect("curriculum subset").games, 8);
+    }
+
     #[test]
     fn invalid_fen_and_failed_game_are_visible() {
         let mut config = cfg();

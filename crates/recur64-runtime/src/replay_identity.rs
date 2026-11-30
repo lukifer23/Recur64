@@ -34,6 +34,14 @@ pub struct ReplayIdentityEntry {
     pub recurrence: usize,
     pub ply_cap: u32,
     pub start_fen: Option<String>,
+    /// Fixed start-FEN set (e.g. verified near-mate train positions); absent
+    /// in runs without it.
+    #[serde(default)]
+    pub start_fens_digest: Option<String>,
+    #[serde(default)]
+    pub start_fens_count: Option<usize>,
+    #[serde(default)]
+    pub start_fens_fraction: Option<f64>,
     /// D50 MCTS-solver; absent (false) in pre-D50 sidecars.
     #[serde(default)]
     pub search_solver: bool,
@@ -68,6 +76,13 @@ impl ReplayIdentityEntry {
             recurrence: cfg.recurrence,
             ply_cap: cfg.ply_cap,
             start_fen: cfg.start_fen.clone(),
+            start_fens_digest: cfg
+                .start_fens
+                .as_ref()
+                .map(|_| cfg.start_fens_digest())
+                .transpose()?,
+            start_fens_count: cfg.start_fens.as_ref().map(|f| f.len()),
+            start_fens_fraction: cfg.start_fens.as_ref().map(|_| cfg.start_fens_fraction),
             search_solver: cfg.search_solver,
             endgame_curriculum: cfg.endgame_curriculum.clone(),
             git_revision: option_env!("RECUR64_GIT_SHA").map(str::to_owned),

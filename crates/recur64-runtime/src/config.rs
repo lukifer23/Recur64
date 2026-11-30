@@ -7,6 +7,10 @@ use serde::{Deserialize, Serialize};
 /// every generated trajectory after the first cycle.
 pub const SELFPLAY_SEED_POLICY: &str = "base_seed_plus_global_game_id_v1";
 
+/// Identity of a fixed, configured self-play start set (e.g. the verified
+/// near-mate train positions). A new identity only when enabled.
+pub const START_FENS_VERSION: &str = "start_fens_v1";
+
 use recur64_model::config::{DeviceKind, ModelConfig, Precision};
 
 fn default_recurrence() -> usize {
@@ -62,6 +66,9 @@ fn default_device() -> String {
 }
 fn default_seed() -> u64 {
     1
+}
+fn default_start_fens_fraction() -> f64 {
+    1.0
 }
 fn default_cycles() -> u32 {
     1
@@ -252,6 +259,17 @@ pub struct RunConfig {
     /// Phase 3 baselines use the standard start.
     #[serde(default)]
     pub start_fen: Option<String>,
+
+    /// Optional fixed list of start FENs (for example the verified near-mate
+    /// train positions). Games cycle through the list deterministically by
+    /// global game id. `start_fens_fraction` controls the share; the rest use
+    /// the standard start. Cannot be combined with `start_fen` or the D51
+    /// generated-endgame curriculum. `Some` is a new identity.
+    #[serde(default)]
+    pub start_fens: Option<Vec<String>>,
+    /// Share of games started from `start_fens`, in (0, 1]. Default 1.0.
+    #[serde(default = "default_start_fens_fraction")]
+    pub start_fens_fraction: f64,
 
     // --- Phase 3 ---
     /// Number of bounded collect/train/evaluate cycles in a `pilot` run.
@@ -601,6 +619,16 @@ impl RunConfig {
                 "families": c.families,
             });
         }
+        // A fixed configured start set (e.g. verified near-mate train
+        // positions) is a new identity only when enabled.
+        if let Some(fens) = &self.start_fens {
+            identity["start_fens"] = serde_json::json!({
+                "version": START_FENS_VERSION,
+                "count": fens.len(),
+                "digest": self.start_fens_digest()?,
+                "fraction": self.start_fens_fraction,
+            });
+        }
         // Continuous training (D48) is recorded only when enabled, so every
         // pre-D48 identity stays reproducible.
         if self.trainer_policy != TrainerPolicy::DiscardHeld {
@@ -640,6 +668,53 @@ impl RunConfig {
         }
     }
 
+    /// Parse the configured fixed start FENs. Empty when not enabled.
+    pub fn start_fens_positions(&self) -> anyhow::Result<Vec<recur64_core::GameState>> {
+        let Some(fens) = &self.start_fens else {
+            return Ok(Vec::new());
+        };
+        fens.iter()
+            .enumerate()
+            .map(|(i, fen)| {
+                recur64_core::GameState::from_fen(fen)
+                    .map_err(|e| anyhow::anyhow!("start_fens[{i}] {fen:?}: {e}"))
+            })
+            .collect()
+    }
+
+    /// Stable digest of the ordered start-FEN list (part of the identity).
+    pub fn start_fens_digest(&self) -> anyhow::Result<String> {
+        use sha2::{Digest, Sha256};
+        let Some(fens) = &self.start_fens else {
+            anyhow::bail!("start_fens is not enabled");
+        };
+        let mut h = Sha256::new();
+        h.update(START_FENS_VERSION.as_bytes());
+        for fen in fens {
+            h.update(b"\n");
+            h.update(fen.as_bytes());
+        }
+        Ok(format!("{:x}", h.finalize()))
+    }
+
+    /// Whether global game `game_id` starts from the configured start set.
+    pub fn is_start_fens_game(&self, game_id: u64) -> bool {
+        if self.start_fens.is_none() {
+            return false;
+        }
+        let f = self.start_fens_fraction;
+        ((game_id + 1) as f64 * f).floor() > (game_id as f64 * f).floor()
+    }
+
+    /// Whether `game_id` is a curriculum game: either a D51 generated endgame
+    /// or one drawn from the configured fixed start set.
+    pub fn is_curriculum_game(&self, game_id: u64) -> bool {
+        self.endgame_curriculum
+            .as_ref()
+            .is_some_and(|c| c.is_curriculum_game(game_id))
+            || self.is_start_fens_game(game_id)
+    }
+
     /// Refuse a device/precision combination that has not been tested end-to-end.
     /// This is called on every run path (not only `bench`) so a BF16/FP16 request
     /// fails visibly instead of silently running something else.
@@ -673,6 +748,33 @@ impl RunConfig {
                 "endgame_curriculum mixes generated endgames with the standard start; \
                  it cannot be combined with start_fen"
             );
+            anyhow::ensure!(
+                self.start_fens.is_none(),
+                "endgame_curriculum cannot be combined with start_fens"
+            );
+        }
+        if let Some(fens) = &self.start_fens {
+            anyhow::ensure!(!fens.is_empty(), "start_fens must not be empty");
+            anyhow::ensure!(
+                self.start_fens_fraction > 0.0 && self.start_fens_fraction <= 1.0,
+                "start_fens_fraction must be in (0, 1], got {}",
+                self.start_fens_fraction
+            );
+            anyhow::ensure!(
+                self.start_fen.is_none(),
+                "start_fens cannot be combined with start_fen"
+            );
+            anyhow::ensure!(
+                self.endgame_curriculum.is_none(),
+                "start_fens cannot be combined with endgame_curriculum"
+            );
+            for (i, state) in self.start_fens_positions()?.iter().enumerate() {
+                anyhow::ensure!(
+                    state.termination().is_none(),
+                    "start_fens[{i}] is terminal ({:?})",
+                    state.termination()
+                );
+            }
         }
         Ok(())
     }
@@ -1057,6 +1159,70 @@ openings = ['{e4}']
     }
 
     #[test]
+    fn start_fens_is_a_validated_new_identity_only_when_enabled() {
+        let base = RunConfig::from_toml_str(base_toml()).unwrap();
+        assert!(base.start_fens.is_none());
+        assert!(
+            base.scientific_identity()
+                .unwrap()
+                .get("start_fens")
+                .is_none()
+        );
+        let kq = "8/8/8/4k3/8/8/3Q4/4K3 w - - 0 1";
+        let kr = "8/8/8/4k3/8/8/3R4/4K3 w - - 0 1";
+        let toml = base_toml().replace(
+            "[model]",
+            &format!("start_fens = [\"{kq}\", \"{kr}\"]\nstart_fens_fraction = 1.0\n[model]"),
+        );
+        let on = RunConfig::from_toml_str(&toml).unwrap();
+        let id = on.scientific_identity().unwrap();
+        assert_eq!(id["start_fens"]["count"], 2);
+        assert_eq!(id["start_fens"]["version"], START_FENS_VERSION);
+        assert_eq!(id["start_fens"]["fraction"], 1.0);
+        assert_ne!(
+            base.scientific_config_hash().unwrap(),
+            on.scientific_config_hash().unwrap()
+        );
+        on.ensure_supported().unwrap();
+        assert_eq!(on.start_fens_positions().unwrap().len(), 2);
+        assert_eq!(
+            on.start_fens_digest().unwrap(),
+            on.start_fens_digest().unwrap()
+        );
+        assert!(on.is_start_fens_game(0));
+
+        let mut half = on.clone();
+        half.start_fens_fraction = 0.5;
+        assert!(!half.is_start_fens_game(0));
+        assert!(half.is_start_fens_game(1));
+
+        let mut bad = on.clone();
+        bad.start_fens = Some(vec!["not a FEN".into()]);
+        assert!(bad.ensure_supported().is_err());
+        let mut bad = on.clone();
+        bad.start_fens = Some(Vec::new());
+        assert!(bad.ensure_supported().is_err());
+        let mut bad = on.clone();
+        bad.start_fen = Some(kq.into());
+        assert!(bad.ensure_supported().is_err());
+        let mut bad = on.clone();
+        bad.endgame_curriculum = Some(crate::curriculum::EndgameCurriculum {
+            fraction: 0.5,
+            families: vec!["KQvK".into()],
+        });
+        assert!(bad.ensure_supported().is_err());
+        let mut bad = on.clone();
+        bad.start_fens_fraction = 0.0;
+        assert!(bad.ensure_supported().is_err());
+        let mut bad = on.clone();
+        bad.start_fens = Some(vec!["k7/1QK5/8/8/8/8/8/8 b - - 0 1".into()]);
+        assert!(
+            bad.ensure_supported().is_err(),
+            "a terminal start must be refused"
+        );
+    }
+
+    #[test]
     fn health_stops_trigger_on_the_preregistered_conditions() {
         let h = HealthStops {
             draw_share_two_cycles: Some(0.85),
@@ -1207,6 +1373,69 @@ openings = ['{e4}']
         assert!(!plan.cap_bound && !cfg.update_plan(3 * 11_370).unwrap().cap_bound);
         let arena = cfg.arena_config(0, Vec::new(), 32);
         assert_eq!(arena.leaves_in_flight, 2);
+    }
+
+    /// The near-mate treatment and control are matched on every scientific
+    /// setting except the start source; both are valid and new identities.
+    #[test]
+    fn nearmate_pilot_configs_are_valid_and_matched() {
+        let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+        let mut treat = RunConfig::from_toml_str(
+            &std::fs::read_to_string(root.join("configs/experiments/nearmate-pilot-treat.toml"))
+                .unwrap(),
+        )
+        .unwrap();
+        let mut control = RunConfig::from_toml_str(
+            &std::fs::read_to_string(root.join("configs/experiments/nearmate-pilot-control.toml"))
+                .unwrap(),
+        )
+        .unwrap();
+        // The configs use repo-root-relative paths (they are run from the
+        // repository root). Tests run from the crate directory, so resolve the
+        // opening suite for the identity hash.
+        let openings = root
+            .join("configs/openings-v1.toml")
+            .to_string_lossy()
+            .into_owned();
+        treat.opening_suite = Some(openings.clone());
+        control.opening_suite = Some(openings);
+        treat.ensure_supported().unwrap();
+        control.ensure_supported().unwrap();
+        assert_eq!(treat.start_fens.as_ref().unwrap().len(), 48);
+        assert_eq!(treat.start_fens_fraction, 1.0);
+        assert!(treat.endgame_curriculum.is_none());
+        assert!(control.start_fens.is_none());
+        assert_eq!(control.endgame_curriculum.as_ref().unwrap().fraction, 1.0);
+        assert_eq!(
+            control.endgame_curriculum.as_ref().unwrap().families,
+            vec!["KQvK".to_string(), "KRvK".to_string()]
+        );
+        // Matched scientific settings; only the start source differs.
+        assert_eq!(treat.seed, control.seed);
+        assert_eq!(treat.simulations_per_move, control.simulations_per_move);
+        assert_eq!(treat.games_per_cycle, control.games_per_cycle);
+        assert_eq!(treat.concurrent_games, control.concurrent_games);
+        assert_eq!(treat.cycles, control.cycles);
+        assert_eq!(treat.argmax_after_ply, control.argmax_after_ply);
+        assert_eq!(treat.root_dirichlet_epsilon, control.root_dirichlet_epsilon);
+        assert_eq!(
+            serde_json::to_value(&treat.model).unwrap(),
+            serde_json::to_value(&control.model).unwrap()
+        );
+        assert_eq!(treat.reference_model_id, control.reference_model_id);
+        assert_ne!(
+            treat.scientific_config_hash().unwrap(),
+            control.scientific_config_hash().unwrap()
+        );
+        let id = treat.scientific_identity().unwrap();
+        assert_eq!(id["start_fens"]["count"], 48);
+        assert_eq!(id["start_fens"]["version"], START_FENS_VERSION);
+        let cid = control.scientific_identity().unwrap();
+        assert!(cid.get("start_fens").is_none());
+        assert_eq!(
+            cid["endgame_curriculum"]["version"],
+            crate::curriculum::ENDGAME_CURRICULUM_VERSION
+        );
     }
 
     /// P4.6 qualification: the smoke v2 contract over 10 cycles with the
