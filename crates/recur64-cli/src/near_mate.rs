@@ -429,7 +429,7 @@ fn baseline_impl<B: AutodiffBackend>(
         ply_cap: args.ply_cap,
         seed: args.seed,
         selection: format!(
-            "first {} train positions per family, ordered by deterministic split_rank",
+            "up to {} train positions per family, round-robin over mate depth then deterministic split_rank",
             args.positions_per_family
         ),
         positions_total: total,
@@ -444,24 +444,42 @@ fn select_baseline_positions(
     positions: &[VerifiedPosition],
     per_family: usize,
 ) -> Vec<VerifiedPosition> {
-    let mut train: Vec<&VerifiedPosition> = positions
-        .iter()
-        .filter(|p| p.split == Split::Train)
-        .collect();
-    train.sort_by(|a, b| {
-        (a.family.as_str(), a.split_rank, a.mate_ply_bound).cmp(&(
-            b.family.as_str(),
-            b.split_rank,
-            b.mate_ply_bound,
-        ))
-    });
-    let mut counts: BTreeMap<&str, usize> = BTreeMap::new();
+    // Round-robin over mate depths so the baseline is not dominated by the
+    // shallowest positions. Within each depth, split rank is the deterministic
+    // order. The held-out split is never used.
+    let mut by_family: BTreeMap<&str, BTreeMap<u32, Vec<&VerifiedPosition>>> = BTreeMap::new();
+    for p in positions.iter().filter(|p| p.split == Split::Train) {
+        by_family
+            .entry(p.family.as_str())
+            .or_default()
+            .entry(p.mate_ply_bound)
+            .or_default()
+            .push(p);
+    }
     let mut out = Vec::new();
-    for p in train {
-        let count = counts.entry(p.family.as_str()).or_insert(0);
-        if *count < per_family {
-            *count += 1;
-            out.push(p.clone());
+    for depths in by_family.values_mut() {
+        for list in depths.values_mut() {
+            list.sort_by_key(|p| (p.split_rank, p.canonical_key.clone()));
+        }
+        let mut selected = 0usize;
+        let mut indices: BTreeMap<u32, usize> = depths.keys().map(|d| (*d, 0)).collect();
+        while selected < per_family {
+            let mut progressed = false;
+            for (depth, list) in depths.iter() {
+                if selected >= per_family {
+                    break;
+                }
+                let index = indices.get_mut(depth).expect("depth key exists");
+                if *index < list.len() {
+                    out.push(list[*index].clone());
+                    *index += 1;
+                    selected += 1;
+                    progressed = true;
+                }
+            }
+            if !progressed {
+                break;
+            }
         }
     }
     out
@@ -889,14 +907,14 @@ fn read_mem_total_kb() -> Option<u64> {
 mod tests {
     use super::*;
 
-    fn position(family: &str, split: Split, rank: u64) -> VerifiedPosition {
+    fn position(family: &str, split: Split, rank: u64, bound: u32) -> VerifiedPosition {
         VerifiedPosition {
             family: family.to_string(),
             fen: "8/8/8/4k3/8/8/3Q4/4K3 w - - 0 1".to_string(),
             side_to_move: "white".to_string(),
             strong_side: "white".to_string(),
-            mate_ply_bound: 1,
-            mate_in_moves: 1,
+            mate_ply_bound: bound,
+            mate_in_moves: bound.div_ceil(2),
             canonical_key: format!("key-{rank}"),
             split_rank: rank,
             split,
@@ -908,16 +926,30 @@ mod tests {
     #[test]
     fn baseline_selection_uses_train_only_and_limits_each_family() {
         let positions = vec![
-            position("KQvK", Split::Train, 1),
-            position("KQvK", Split::Train, 2),
-            position("KQvK", Split::HeldOut, 3),
-            position("KRvK", Split::Train, 4),
+            position("KQvK", Split::Train, 1, 1),
+            position("KQvK", Split::Train, 2, 1),
+            position("KQvK", Split::HeldOut, 3, 1),
+            position("KRvK", Split::Train, 4, 1),
         ];
         let selected = select_baseline_positions(&positions, 1);
         assert_eq!(selected.len(), 2);
         assert!(selected.iter().all(|p| p.split == Split::Train));
         assert_eq!(selected.iter().filter(|p| p.family == "KQvK").count(), 1);
         assert_eq!(selected.iter().filter(|p| p.family == "KRvK").count(), 1);
+    }
+
+    #[test]
+    fn baseline_selection_round_robins_over_mate_depth() {
+        let positions = vec![
+            position("KQvK", Split::Train, 1, 1),
+            position("KQvK", Split::Train, 2, 3),
+            position("KQvK", Split::Train, 3, 5),
+            position("KQvK", Split::Train, 4, 7),
+        ];
+        let selected = select_baseline_positions(&positions, 3);
+        assert_eq!(selected.len(), 3);
+        let depths: Vec<u32> = selected.iter().map(|p| p.mate_ply_bound).collect();
+        assert_eq!(depths, vec![1, 3, 5]);
     }
 
     #[test]
@@ -934,7 +966,7 @@ mod tests {
         let positions = dir.join("positions.jsonl");
         std::fs::write(
             &positions,
-            serde_json::to_string(&position("KQvK", Split::Train, 1)).unwrap() + "\n",
+            serde_json::to_string(&position("KQvK", Split::Train, 1, 1)).unwrap() + "\n",
         )
         .unwrap();
         let config = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../configs/smoke.toml");
