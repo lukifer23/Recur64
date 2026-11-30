@@ -1438,6 +1438,59 @@ openings = ['{e4}']
         );
     }
 
+    /// Pilot 2: treatment and matched strong-side-to-move random control use
+    /// the same settings and differ only in the configured start-FEN set.
+    #[test]
+    fn nearmate_pilot2_configs_are_matched_and_distinct() {
+        let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+        let mut treat = RunConfig::from_toml_str(
+            &std::fs::read_to_string(root.join("configs/experiments/nearmate-pilot2-treat.toml"))
+                .unwrap(),
+        )
+        .unwrap();
+        let mut control = RunConfig::from_toml_str(
+            &std::fs::read_to_string(root.join("configs/experiments/nearmate-pilot2-control.toml"))
+                .unwrap(),
+        )
+        .unwrap();
+        let openings = root
+            .join("configs/openings-v1.toml")
+            .to_string_lossy()
+            .into_owned();
+        treat.opening_suite = Some(openings.clone());
+        control.opening_suite = Some(openings);
+        treat.ensure_supported().unwrap();
+        control.ensure_supported().unwrap();
+        assert_eq!(treat.start_fens.as_ref().unwrap().len(), 48);
+        assert_eq!(control.start_fens.as_ref().unwrap().len(), 48);
+        assert_eq!(treat.start_fens_fraction, 1.0);
+        assert_eq!(control.start_fens_fraction, 1.0);
+        assert_ne!(
+            treat.start_fens_digest().unwrap(),
+            control.start_fens_digest().unwrap()
+        );
+        // Matched settings; only the start set (and run id) differ.
+        assert_eq!(treat.seed, control.seed);
+        assert_eq!(treat.simulations_per_move, control.simulations_per_move);
+        assert_eq!(treat.games_per_cycle, control.games_per_cycle);
+        assert_eq!(treat.concurrent_games, control.concurrent_games);
+        assert_eq!(treat.cycles, control.cycles);
+        assert_eq!(treat.max_updates, control.max_updates);
+        assert_eq!(treat.train_batch, control.train_batch);
+        assert_eq!(treat.accumulation_steps, control.accumulation_steps);
+        assert_eq!(treat.argmax_after_ply, control.argmax_after_ply);
+        assert_eq!(treat.root_dirichlet_epsilon, control.root_dirichlet_epsilon);
+        assert_eq!(
+            serde_json::to_value(&treat.model).unwrap(),
+            serde_json::to_value(&control.model).unwrap()
+        );
+        assert_eq!(treat.reference_model_id, control.reference_model_id);
+        assert_ne!(
+            treat.scientific_config_hash().unwrap(),
+            control.scientific_config_hash().unwrap()
+        );
+    }
+
     /// P4.6 qualification: the smoke v2 contract over 10 cycles with the
     /// pre-registered health stops parsed and a non-binding cap.
     #[test]

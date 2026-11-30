@@ -55,6 +55,8 @@ const KQK_SEED_SALT: u64 = 0x4B51_764B_0000_0001;
 const KRK_SEED_SALT: u64 = 0x4B52_764B_0000_0002;
 /// Salt separating the uniform-prevalence probe from the main generation.
 const UNIFORM_PROBE_SALT: u64 = 0x554E_4946_4F52_4D00;
+/// Salt separating the matched strong-side-to-move random control.
+const CONTROL_SEED_SALT: u64 = 0x434F_4E54_524F_4C00;
 
 /// One material family.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
@@ -290,6 +292,36 @@ pub struct UniformProbeResult {
     pub elapsed_secs: f64,
 }
 
+/// One position in the matched random control set: legal, non-terminal,
+/// strong side to move, and explicitly **not** a forced mate within the
+/// probed bound.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct ControlPosition {
+    pub family: String,
+    pub fen: String,
+    pub side_to_move: String,
+    pub strong_side: String,
+    pub canonical_key: String,
+    /// The bound that was searched and NOT proven.
+    pub probed_mate_plies: u32,
+    pub forced_mate_within_probe: bool,
+}
+
+/// Deterministic generation summary for one family's random control.
+#[derive(Debug, Clone, Serialize)]
+pub struct ControlSet {
+    pub family: String,
+    pub requested: usize,
+    pub attempts: u64,
+    pub accepted: usize,
+    pub rejected_illegal: u64,
+    pub rejected_near_mate: u64,
+    pub rejected_duplicate: u64,
+    pub max_mate_plies: u32,
+    pub seed: u64,
+    pub positions: Vec<ControlPosition>,
+}
+
 /// Combined totals across all families.
 #[derive(Debug, Clone, Serialize)]
 pub struct Totals {
@@ -472,6 +504,88 @@ pub fn uniform_probe(
         mate_depth_histogram: histogram,
         stopped_by,
         elapsed_secs: start.elapsed().as_secs_f64(),
+    })
+}
+
+/// Generate a matched random control: legal KQ/KR positions with the strong
+/// side to move that are **not** forced mates within `max_mate_plies`.
+///
+/// This is the control for the near-mate pilot. It holds material and side to
+/// move fixed and removes the near-mate property, so the pilot can separate
+/// "near-mate data" from "decisive material + first move".
+pub fn generate_random_control(
+    family: Family,
+    count: usize,
+    max_mate_plies: u32,
+    seed: u64,
+    max_attempts: u64,
+) -> anyhow::Result<ControlSet> {
+    anyhow::ensure!(count > 0, "control count must be > 0");
+    anyhow::ensure!(
+        (1..=MAX_SUPPORTED_MATE_PLIES).contains(&max_mate_plies) && max_mate_plies % 2 == 1,
+        "control max_mate_plies must be odd in 1..={MAX_SUPPORTED_MATE_PLIES}"
+    );
+    let mut rng = Rng::new(seed ^ family.seed_salt() ^ CONTROL_SEED_SALT);
+    let mut seen = HashSet::new();
+    let mut positions = Vec::with_capacity(count);
+    let mut attempts = 0u64;
+    let mut rejected_illegal = 0u64;
+    let mut rejected_near_mate = 0u64;
+    let mut rejected_duplicate = 0u64;
+    while positions.len() < count && attempts < max_attempts {
+        attempts += 1;
+        let Some(state) = propose_uniform(family, &mut rng) else {
+            rejected_illegal += 1;
+            continue;
+        };
+        if validate_position(family, &state).is_err() {
+            rejected_illegal += 1;
+            continue;
+        }
+        let key = canonical_key(family, state.board())?;
+        if seen.contains(&key) {
+            rejected_duplicate += 1;
+            continue;
+        }
+        if minimal_forced_mate(state.board(), state.side_to_move(), max_mate_plies).is_some() {
+            rejected_near_mate += 1;
+            continue;
+        }
+        seen.insert(key.clone());
+        let strong = state.side_to_move();
+        positions.push(ControlPosition {
+            family: family.as_str().to_string(),
+            fen: state.to_fen(),
+            side_to_move: color_name(strong).to_string(),
+            strong_side: color_name(strong).to_string(),
+            canonical_key: key,
+            probed_mate_plies: max_mate_plies,
+            forced_mate_within_probe: false,
+        });
+    }
+    anyhow::ensure!(
+        positions.len() == count,
+        "control {}: only {} of {} positions after {} attempts \
+         (illegal {}, near-mate {}, duplicate {})",
+        family.as_str(),
+        positions.len(),
+        count,
+        attempts,
+        rejected_illegal,
+        rejected_near_mate,
+        rejected_duplicate
+    );
+    Ok(ControlSet {
+        family: family.as_str().to_string(),
+        requested: count,
+        attempts,
+        accepted: positions.len(),
+        rejected_illegal,
+        rejected_near_mate,
+        rejected_duplicate,
+        max_mate_plies,
+        seed,
+        positions,
     })
 }
 
@@ -1154,6 +1268,37 @@ mod tests {
         );
         let kr_escape: Board = KR_ESCAPE.parse().unwrap();
         assert!(!forced_mate_within(&kr_escape, Color::White, 1).0);
+    }
+
+    #[test]
+    fn random_control_is_legal_strong_to_move_and_not_near_mate() {
+        for family in [Family::KQvK, Family::KRvK] {
+            let set = generate_random_control(family, 4, 7, 20261130, 100_000).unwrap();
+            assert_eq!(set.accepted, 4);
+            let mut keys = HashSet::new();
+            for p in &set.positions {
+                let state = GameState::from_fen(&p.fen).unwrap();
+                validate_position(family, &state).unwrap();
+                assert!(
+                    minimal_forced_mate(state.board(), state.side_to_move(), 7).is_none(),
+                    "control position is a near-mate: {}",
+                    p.fen
+                );
+                assert!(!p.forced_mate_within_probe);
+                keys.insert(p.canonical_key.clone());
+            }
+            assert_eq!(keys.len(), 4);
+        }
+    }
+
+    #[test]
+    fn random_control_is_deterministic() {
+        let a = generate_random_control(Family::KQvK, 4, 7, 20261130, 100_000).unwrap();
+        let b = generate_random_control(Family::KQvK, 4, 7, 20261130, 100_000).unwrap();
+        let fa: Vec<_> = a.positions.iter().map(|p| &p.fen).collect();
+        let fb: Vec<_> = b.positions.iter().map(|p| &p.fen).collect();
+        assert_eq!(fa, fb);
+        assert_eq!(a.attempts, b.attempts);
     }
 
     #[test]

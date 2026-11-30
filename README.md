@@ -262,7 +262,8 @@ crates/recur64-cli     `recur64` binary: doctor | model-info | bench | cuda-smok
                        | selfplay | replay-audit | train | arena | run | report
                        | bench-runtime | bench-train | bench-lifecycle
                        | search-gain | gen-openings | eval-policy | pilot
-                       | freeze-reference | near-mate | near-mate-baseline
+                       | freeze-reference | near-mate | near-mate-control
+                       | near-mate-baseline
 configs/               historical Phase 0–3 configs; configs/phase4/ (current
                        mainline contracts); configs/hardware/ (measured
                        machine scheduling profiles)

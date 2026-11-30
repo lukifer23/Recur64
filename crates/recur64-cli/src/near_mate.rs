@@ -25,8 +25,8 @@ use clap::Args;
 use recur64_core::{GameState, Outcome, Termination};
 use recur64_model::checkpoint::CheckpointMeta;
 use recur64_runtime::near_mate::{
-    ExperimentIdentity, FamilyResult, NearMateConfig, NearMateRun, Split, Totals,
-    UniformProbeResult, VerifiedPosition, generate,
+    ControlPosition, ExperimentIdentity, Family, FamilyResult, NearMateConfig, NearMateRun, Split,
+    Totals, UniformProbeResult, VerifiedPosition, generate, generate_random_control,
 };
 use recur64_runtime::{Rng, RunConfig, SelfPlayConfig, SyncEvaluator, model_io, play_game_from};
 
@@ -49,6 +49,24 @@ pub struct NearMateArgs {
 }
 
 #[derive(Args, Debug)]
+pub struct NearMateControlArgs {
+    /// Output directory for control-positions.jsonl and per-family summaries.
+    #[arg(long)]
+    pub output: PathBuf,
+    /// Positions per family (KQvK and KRvK each).
+    #[arg(long, default_value_t = 24)]
+    pub per_family: usize,
+    /// Odd bound searched and NOT proven for each control position.
+    #[arg(long, default_value_t = 7)]
+    pub max_mate_plies: u32,
+    /// Deterministic control-generation seed.
+    #[arg(long, default_value_t = 20261130)]
+    pub seed: u64,
+    #[arg(long, default_value_t = 200_000)]
+    pub max_attempts: u64,
+}
+
+#[derive(Args, Debug)]
 pub struct NearMateBaselineArgs {
     /// `positions.jsonl` from a `near-mate` run.
     #[arg(long)]
@@ -64,7 +82,10 @@ pub struct NearMateBaselineArgs {
     /// Human label recorded in the report (e.g. "micro-smoke-step4").
     #[arg(long)]
     pub label: String,
-    /// Train positions per family, selected deterministically by split rank.
+    /// `train`, `held_out` (`held-out`) or `all`.
+    #[arg(long, default_value = "train")]
+    pub split: String,
+    /// Positions per family, selected deterministically by split rank.
     #[arg(long, default_value_t = 8)]
     pub positions_per_family: usize,
     /// Administrative ply cap for one baseline game.
@@ -161,6 +182,7 @@ struct BaselineReport {
     search_solver: bool,
     ply_cap: u32,
     seed: u64,
+    split: String,
     selection: String,
     positions_total: usize,
     families: Vec<BaselineFamily>,
@@ -244,6 +266,68 @@ pub fn run_near_mate(args: NearMateArgs) -> anyhow::Result<()> {
     Ok(())
 }
 
+pub fn run_near_mate_control(args: NearMateControlArgs) -> anyhow::Result<()> {
+    anyhow::ensure!(args.per_family > 0, "per_family must be > 0");
+    std::fs::create_dir_all(&args.output)?;
+    let mut all = Vec::<ControlPosition>::new();
+    let mut summaries = Vec::new();
+    for family in [Family::KQvK, Family::KRvK] {
+        let set = generate_random_control(
+            family,
+            args.per_family,
+            args.max_mate_plies,
+            args.seed,
+            args.max_attempts,
+        )?;
+        println!(
+            "control {}: accepted={} attempts={} illegal={} near_mate={} duplicate={}",
+            set.family,
+            set.accepted,
+            set.attempts,
+            set.rejected_illegal,
+            set.rejected_near_mate,
+            set.rejected_duplicate
+        );
+        all.extend(set.positions.iter().cloned());
+        let summary = serde_json::json!({
+            "family": set.family,
+            "requested": set.requested,
+            "attempts": set.attempts,
+            "accepted": set.accepted,
+            "rejected_illegal": set.rejected_illegal,
+            "rejected_near_mate": set.rejected_near_mate,
+            "rejected_duplicate": set.rejected_duplicate,
+            "max_mate_plies": set.max_mate_plies,
+            "seed": set.seed,
+        });
+        summaries.push(summary);
+    }
+    let positions_path = args.output.join("control-positions.jsonl");
+    let file = File::create(&positions_path)?;
+    let mut writer = BufWriter::new(file);
+    for p in &all {
+        serde_json::to_writer(&mut writer, p)?;
+        writer.write_all(b"\n")?;
+    }
+    writer.flush()?;
+    let summary = serde_json::json!({
+        "experiment": "nearmate_random_control_v1",
+        "seed": args.seed,
+        "per_family": args.per_family,
+        "max_mate_plies": args.max_mate_plies,
+        "positions": all.len(),
+        "families": summaries,
+    });
+    write_json(&args.output.join("summary.json"), &summary)?;
+    println!(
+        "wrote {} ({} positions) and {}",
+        positions_path.display(),
+        all.len(),
+        args.output.join("summary.json").display()
+    );
+    Ok(())
+}
+
 pub fn run_near_mate_baseline(args: NearMateBaselineArgs) -> anyhow::Result<()> {
     anyhow::ensure!(
         args.positions_per_family > 0,
@@ -261,14 +345,15 @@ pub fn run_near_mate_baseline(args: NearMateBaselineArgs) -> anyhow::Result<()> 
     )
     .with_context(|| format!("parse config {}", args.config.display()))?;
     cfg.ensure_supported()?;
+    let split = parse_baseline_split(&args.split)?;
     let start = Instant::now();
     let report = match cfg.device.as_str() {
-        "cpu" => baseline_impl::<CpuTrain>(&cfg, &args, &positions)?,
+        "cpu" => baseline_impl::<CpuTrain>(&cfg, &args, &positions, split)?,
         "cuda" => {
             #[cfg(feature = "cuda")]
             {
                 baseline_impl::<burn::backend::Autodiff<burn::backend::Cuda>>(
-                    &cfg, &args, &positions,
+                    &cfg, &args, &positions, split,
                 )?
             }
             #[cfg(not(feature = "cuda"))]
@@ -294,10 +379,20 @@ pub fn run_near_mate_baseline(args: NearMateBaselineArgs) -> anyhow::Result<()> 
     Ok(())
 }
 
+fn parse_baseline_split(s: &str) -> anyhow::Result<Option<Split>> {
+    match s {
+        "train" => Ok(Some(Split::Train)),
+        "held_out" | "held-out" => Ok(Some(Split::HeldOut)),
+        "all" => Ok(None),
+        other => anyhow::bail!("split must be train, held_out or all, got {other:?}"),
+    }
+}
+
 fn baseline_impl<B: AutodiffBackend>(
     cfg: &RunConfig,
     args: &NearMateBaselineArgs,
     positions: &[VerifiedPosition],
+    split: Option<Split>,
 ) -> anyhow::Result<BaselineReport> {
     use burn::tensor::backend::BackendTypes;
 
@@ -332,7 +427,7 @@ fn baseline_impl<B: AutodiffBackend>(
         search_solver: false,
     };
 
-    let selected = select_baseline_positions(positions, args.positions_per_family);
+    let selected = select_baseline_positions(positions, args.positions_per_family, split);
     let mut families: BTreeMap<String, Vec<VerifiedPosition>> = BTreeMap::new();
     for p in selected {
         families.entry(p.family.clone()).or_default().push(p);
@@ -428,9 +523,10 @@ fn baseline_impl<B: AutodiffBackend>(
         search_solver: search.search_solver,
         ply_cap: args.ply_cap,
         seed: args.seed,
+        split: args.split.clone(),
         selection: format!(
-            "up to {} train positions per family, round-robin over mate depth then deterministic split_rank",
-            args.positions_per_family
+            "up to {} {} positions per family, round-robin over mate depth then deterministic split_rank",
+            args.positions_per_family, args.split
         ),
         positions_total: total,
         families: family_reports,
@@ -443,12 +539,16 @@ fn baseline_impl<B: AutodiffBackend>(
 fn select_baseline_positions(
     positions: &[VerifiedPosition],
     per_family: usize,
+    split: Option<Split>,
 ) -> Vec<VerifiedPosition> {
     // Round-robin over mate depths so the baseline is not dominated by the
     // shallowest positions. Within each depth, split rank is the deterministic
-    // order. The held-out split is never used.
+    // order. `split = None` means all positions.
     let mut by_family: BTreeMap<&str, BTreeMap<u32, Vec<&VerifiedPosition>>> = BTreeMap::new();
-    for p in positions.iter().filter(|p| p.split == Split::Train) {
+    for p in positions
+        .iter()
+        .filter(|p| split.is_none_or(|s| p.split == s))
+    {
         by_family
             .entry(p.family.as_str())
             .or_default()
@@ -931,7 +1031,7 @@ mod tests {
             position("KQvK", Split::HeldOut, 3, 1),
             position("KRvK", Split::Train, 4, 1),
         ];
-        let selected = select_baseline_positions(&positions, 1);
+        let selected = select_baseline_positions(&positions, 1, Some(Split::Train));
         assert_eq!(selected.len(), 2);
         assert!(selected.iter().all(|p| p.split == Split::Train));
         assert_eq!(selected.iter().filter(|p| p.family == "KQvK").count(), 1);
@@ -946,10 +1046,23 @@ mod tests {
             position("KQvK", Split::Train, 3, 5),
             position("KQvK", Split::Train, 4, 7),
         ];
-        let selected = select_baseline_positions(&positions, 3);
+        let selected = select_baseline_positions(&positions, 3, Some(Split::Train));
         assert_eq!(selected.len(), 3);
         let depths: Vec<u32> = selected.iter().map(|p| p.mate_ply_bound).collect();
         assert_eq!(depths, vec![1, 3, 5]);
+    }
+
+    #[test]
+    fn baseline_selection_can_use_the_held_out_split() {
+        let positions = vec![
+            position("KQvK", Split::Train, 1, 1),
+            position("KQvK", Split::HeldOut, 2, 1),
+            position("KQvK", Split::HeldOut, 3, 3),
+            position("KRvK", Split::HeldOut, 4, 1),
+        ];
+        let selected = select_baseline_positions(&positions, 8, Some(Split::HeldOut));
+        assert_eq!(selected.len(), 3);
+        assert!(selected.iter().all(|p| p.split == Split::HeldOut));
     }
 
     #[test]
@@ -976,6 +1089,7 @@ mod tests {
             checkpoint: dir.join("missing-checkpoint"),
             output: dir.join("baseline.json"),
             label: "test".to_string(),
+            split: "train".to_string(),
             positions_per_family: 1,
             ply_cap: 8,
             seed: 0,

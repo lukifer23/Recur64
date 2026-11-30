@@ -1,0 +1,127 @@
+# Recur64 larger near-mate reverse-curriculum pilot (pilot 2).
+#
+# Pre-registered in docs/evidence/phase4/nearmate/pilot2/PREREGISTRATION.md.
+# Data-quality screening; no strength claim.
+run_id = "nearmate-pilot2-control"
+device = "cpu"
+precision = "fp32"
+recurrence = 1
+model_profile = "micro"
+seed = 20261130
+
+# Shared frozen step-0 Micro reference (same for both arms).
+reference_checkpoint = "runs/nearmate-v1/baseline-reference"
+reference_model_id = "7556657bf925225604c4bc0a4b418f0b2325a452096c386e5c2040c34b281018"
+
+# Endgame-appropriate exploration: argmax from ply 0, no root noise.
+simulations_per_move = 16
+c_puct = 1.0
+temperature = 1.0
+argmax_after_ply = 0
+root_dirichlet_alpha = 0.3
+root_dirichlet_epsilon = 0.0
+ply_cap = 64
+search_leaves_in_flight = 1
+search_solver = false
+
+# 3 cycles x 32 games, 8 concurrent.
+games_per_cycle = 32
+concurrent_games = 8
+cpu_workers = 8
+max_inference_batch = 16
+batch_timeout_us = 500
+
+# Matched data volume: 64 updates/cycle x train_batch 16 = 1,024 examples/cycle.
+shard_max_games = 64
+replay_max_positions = 200000
+replay_reuse_target = 2.0
+lr = 3.0e-4
+train_batch = 16
+accumulation_steps = 1
+planned_updates = 192
+warmup_updates = 12
+max_updates = 64
+
+# Evaluation / promotion. The arena is instrumentation only.
+arena_games = 8
+opening_suite = "configs/openings-v1.toml"
+arena_tree_policy = "root_player_v1"
+snapshot_policy = "conservative"
+trainer_policy = "continuous"
+promotion_score_floor = 0.5
+promotion_min_decisive_games = 4
+
+# Execution bounds.
+cycles = 3
+run_budget_minutes = 30
+position_budget = 200000
+
+# 100% curriculum in both arms; no standard-start games exist, so the D49
+# health stops are disabled and the curriculum subset is analysed directly.
+start_fens = [
+  "8/2k5/8/8/8/8/3q4/6K1 b - - 0 1",
+  "6K1/8/2q5/8/8/6k1/8/8 b - - 0 1",
+  "8/7K/8/8/Q7/8/1k6/8 w - - 0 1",
+  "8/8/8/6K1/8/1k6/q7/8 b - - 0 1",
+  "1q6/8/8/8/k7/4K3/8/8 b - - 0 1",
+  "8/8/K7/8/8/3Q4/8/k7 w - - 0 1",
+  "q7/8/8/k5K1/8/8/8/8 b - - 0 1",
+  "5K2/3k4/8/8/8/8/Q7/8 w - - 0 1",
+  "7k/8/8/6q1/8/8/8/4K3 b - - 0 1",
+  "3Q4/8/8/5k2/8/K7/8/8 w - - 0 1",
+  "8/2q5/8/8/6K1/8/8/6k1 b - - 0 1",
+  "8/8/8/8/2K4k/Q7/8/8 w - - 0 1",
+  "8/3K4/8/2k5/8/8/8/1Q6 w - - 0 1",
+  "8/8/4KQ2/8/8/8/8/2k5 w - - 0 1",
+  "2Q5/8/7K/8/8/8/7k/8 w - - 0 1",
+  "7K/8/8/3k4/8/8/7Q/8 w - - 0 1",
+  "8/2k5/8/8/7Q/8/7K/8 w - - 0 1",
+  "8/8/8/5K2/8/4k3/8/6q1 b - - 0 1",
+  "8/8/8/6q1/8/1k5K/8/8 b - - 0 1",
+  "1Q6/8/8/4K3/8/5k2/8/8 w - - 0 1",
+  "8/1K6/8/5k2/Q7/8/8/8 w - - 0 1",
+  "1q6/8/5k2/8/8/8/3K4/8 b - - 0 1",
+  "8/8/8/5k2/8/8/8/3Q3K w - - 0 1",
+  "8/2K5/8/7k/4q3/8/8/8 b - - 0 1",
+  "8/8/8/8/7R/3k4/1K6/8 w - - 0 1",
+  "8/7r/k7/8/8/8/6K1/8 b - - 0 1",
+  "2k5/8/8/8/8/7r/4K3/8 b - - 0 1",
+  "8/K7/8/4R3/8/8/8/3k4 w - - 0 1",
+  "4r3/8/4k3/8/8/8/8/K7 b - - 0 1",
+  "7r/8/8/3K4/8/8/8/1k6 b - - 0 1",
+  "8/8/8/8/3r2k1/8/4K3/8 b - - 0 1",
+  "2r5/8/8/8/8/8/5K2/2k5 b - - 0 1",
+  "8/2R5/8/8/2K5/4k3/8/8 w - - 0 1",
+  "8/3K4/8/8/8/5R2/6k1/8 w - - 0 1",
+  "6k1/8/7R/8/3K4/8/8/8 w - - 0 1",
+  "8/6k1/8/K7/1r6/8/8/8 b - - 0 1",
+  "8/8/5R2/8/8/3K4/6k1/8 w - - 0 1",
+  "8/6K1/8/4r2k/8/8/8/8 b - - 0 1",
+  "K7/8/8/8/8/8/1R6/5k2 w - - 0 1",
+  "1k3K2/8/7r/8/8/8/8/8 b - - 0 1",
+  "8/8/8/8/1r6/4K3/1k6/8 b - - 0 1",
+  "7k/K7/8/8/8/6R1/8/8 w - - 0 1",
+  "5K2/8/8/6k1/8/8/8/1R6 w - - 0 1",
+  "6K1/8/8/8/6k1/4R3/8/8 w - - 0 1",
+  "3k4/8/8/8/8/3K4/8/1r6 b - - 0 1",
+  "8/2K5/8/5k2/8/8/8/7R w - - 0 1",
+  "8/8/3k4/8/6R1/8/8/2K5 w - - 0 1",
+  "8/8/8/4k3/8/1K6/4r3/8 b - - 0 1",
+]
+start_fens_fraction = 1.0
+
+[health_stops]
+
+[model]
+width = 192
+heads = 6
+ffn = 384
+input_blocks = 0
+core_blocks = 4
+output_blocks = 0
+squares = 64
+in_features = 119
+policy_dim = 128
+wdl_classes = 3
+promo_codes = 5
+rms_eps = 1e-5
