@@ -888,6 +888,46 @@ Architecture decision records. Status values: **ACCEPTED**, **PENDING**,
   and empty results; CLI tests for train-only baseline selection and the
   missing-checkpoint refusal (no random fallback).
 
+## D56 - Configured start-FEN sets and the near-mate reverse-curriculum pilot
+
+- **Status:** EXPERIMENT (2026-11-29); pre-registered screening result **GO
+  for a larger pilot**. Does not change D51 or any default.
+- **Decision:** add an optional `start_fens` list plus
+  `start_fens_fraction` to `RunConfig` (identity `start_fens_v1`):
+  - games cycle through the list deterministically by global game id;
+  - the list cannot be combined with `start_fen` or
+    `endgame_curriculum`;
+  - each FEN is parsed and terminal starts are refused;
+  - the ordered list digest, count and fraction enter the scientific identity;
+  - replay identity records the digest/count/fraction;
+  - start-subset metrics treat configured-set games as curriculum.
+- **Why:** the verified near-mate set needed to be usable as self-play starts
+  without changing the D51 generator, and the treatment/control comparison had
+  to be identifiable and reproducible.
+- **Pilot (pre-registered before the run):**
+  - Treatment: 100% of games from the 48 verified near-mate train FENs.
+  - Control: 100% from D51 `endgame_curriculum_v1` KQvK/KRvK.
+  - Same frozen Micro step-0 reference `7556657b...`, seed `20261129`,
+    16 sims/move, argmax from ply 0, root noise 0, solver off, 64-ply cap,
+    2 cycles x 16 games, 16 updates/cycle cap.
+- **Result:** treatment **11/32 decisive** (all 11 stronger-side checkmates,
+  mean 7.69 plies) versus control **0/32** (32 draws, mean 17.16 plies). Both
+  replays audit clean with zero inference errors. The pre-registered rule
+  (both decisive and conversion shares at least +0.20 absolute) passes;
+  **GO for a larger pilot**.
+- **Caveats:** the control includes both sides to move and much harder random
+  starts, so the near-mate filter is confounded with the first-move advantage.
+  The control under-used its larger position volume at the fixed update cap.
+  No promotion occurred and the Micro arena was uninformative; this is not a
+  strength or training-improvement claim.
+- **Tests:** `start_fens_is_a_validated_new_identity_only_when_enabled`,
+  `start_fens_games_start_from_the_configured_set_and_are_split`,
+  `nearmate_pilot_configs_are_valid_and_matched`; full workspace gate
+  (249 passed, 0 failed, 1 ignored).
+- **Evidence:** `docs/evidence/phase4/nearmate/pilot/` including the
+  pre-registration, per-cycle reports, replay audits, draw reports and the
+  independent start-set audit.
+
 ## Rejected / deferred
 
 - **tch-rs**, **Candle**: deferred fallbacks (see `ARCHITECTURE.md`).

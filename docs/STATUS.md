@@ -489,6 +489,25 @@ scientific defaults are unchanged. Full report:
 - **Next:** owner decision on a bounded reverse-curriculum training pilot
   using the verified set; no training was run here.
 
+### Near-mate reverse-curriculum pilot (2026-11-29)
+
+Pre-registered, 100% curriculum, 2 cycles x 16 games, 16 sims, the same frozen
+Micro step-0 reference for both arms. Only the start source differs.
+
+- **Treatment (48 verified train FENs):** **11/32 decisive**, all 11
+  stronger-side wins (11 checkmates); 21 draws (9 insufficient material,
+  12 threefold); mean 7.69 plies.
+- **Control (D51 random KQ/KR, fraction 1.0):** **0/32 decisive**, 32 draws
+  (5 insufficient material, 29 threefold); mean 17.16 plies.
+- **Pre-registered rule: GO for a larger pilot.** Both decisive share and
+  stronger-side conversion share are +0.34375 absolute (threshold +0.20);
+  both replays audit clean, zero inference errors.
+- **Caveats:** the control includes both sides to move and much harder random
+  starts, so the near-mate filter and first-move advantage are confounded.
+  No promotion occurred; the Micro arena was uninformative; training did not
+  change self-play. This is data-quality evidence, not a strength claim.
+- Report: `docs/evidence/phase4/nearmate/pilot/REPORT.md`.
+
 ## NOT RUN
 
 - P4.6 bounded qualification and the P4.7 R10 entry decision.

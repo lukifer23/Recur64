@@ -1,0 +1,67 @@
+{
+  "kind": "recur64-replay-identity-v1",
+  "entries": [
+    {
+      "first_game_id": 0,
+      "games": 16,
+      "model_id": "7556657bf925225604c4bc0a4b418f0b2325a452096c386e5c2040c34b281018",
+      "head_version": 2,
+      "scientific_config_hash": "542c8953b98999700d1b25b136f98047c12abab3dafe2dfe714ce8b51f36615d",
+      "resolved_config_hash": "1ae644a5738d29f9a17e1f728a100757606ed7ca5b6f5dbe11828e036ea70e27",
+      "seed_policy": "base_seed_plus_global_game_id_v1",
+      "seed": 20261129,
+      "simulations": 16,
+      "c_puct": 1.0,
+      "temperature": 1.0,
+      "argmax_after_ply": 0,
+      "root_dirichlet_alpha": 0.3,
+      "root_dirichlet_epsilon": 0.0,
+      "recurrence": 1,
+      "ply_cap": 64,
+      "start_fen": null,
+      "start_fens_digest": null,
+      "start_fens_count": null,
+      "start_fens_fraction": null,
+      "search_solver": false,
+      "endgame_curriculum": {
+        "fraction": 1.0,
+        "families": [
+          "KQvK",
+          "KRvK"
+        ]
+      },
+      "git_revision": "8c4acabc1fd341d9b3b23bbe7316c95d3d9646a2"
+    },
+    {
+      "first_game_id": 16,
+      "games": 16,
+      "model_id": "7556657bf925225604c4bc0a4b418f0b2325a452096c386e5c2040c34b281018",
+      "head_version": 2,
+      "scientific_config_hash": "542c8953b98999700d1b25b136f98047c12abab3dafe2dfe714ce8b51f36615d",
+      "resolved_config_hash": "1ae644a5738d29f9a17e1f728a100757606ed7ca5b6f5dbe11828e036ea70e27",
+      "seed_policy": "base_seed_plus_global_game_id_v1",
+      "seed": 20261129,
+      "simulations": 16,
+      "c_puct": 1.0,
+      "temperature": 1.0,
+      "argmax_after_ply": 0,
+      "root_dirichlet_alpha": 0.3,
+      "root_dirichlet_epsilon": 0.0,
+      "recurrence": 1,
+      "ply_cap": 64,
+      "start_fen": null,
+      "start_fens_digest": null,
+      "start_fens_count": null,
+      "start_fens_fraction": null,
+      "search_solver": false,
+      "endgame_curriculum": {
+        "fraction": 1.0,
+        "families": [
+          "KQvK",
+          "KRvK"
+        ]
+      },
+      "git_revision": "8c4acabc1fd341d9b3b23bbe7316c95d3d9646a2"
+    }
+  ]
+}

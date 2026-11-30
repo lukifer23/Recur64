@@ -1,0 +1,31 @@
+{
+  "header": {
+    "replay_schema_version": 1,
+    "observation_version": 1,
+    "action_version": 1,
+    "rules_profile_version": 1,
+    "run_id": "nearmate-pilot-treat",
+    "model_id": "7556657bf925225604c4bc0a4b418f0b2325a452096c386e5c2040c34b281018",
+    "git_revision": "8c4acabc1fd341d9b3b23bbe7316c95d3d9646a2",
+    "backend": "cpu (fp32)",
+    "precision": "fp32"
+  },
+  "shards": [
+    {
+      "file": "shard-000000.r64shard",
+      "games": 16,
+      "positions": 131,
+      "bytes": 10741,
+      "crc32": 1841919318
+    },
+    {
+      "file": "shard-000001.r64shard",
+      "games": 16,
+      "positions": 115,
+      "bytes": 9543,
+      "crc32": 2432310380
+    }
+  ],
+  "games": 32,
+  "bytes": 20284
+}

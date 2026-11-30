@@ -63,6 +63,13 @@ Phase 4 so far:
   forced-mate positions (32 per family, ≤7 plies) with symmetry-safe splits;
   no training and no strength claim. See
   `docs/evidence/phase4/nearmate/REPORT.md`.
+- **Near-mate pilot (2026-11-29):** in a pre-registered 2x16-game Micro pilot,
+  the 48 verified starts produced 11/32 decisive games (all stronger-side
+  checkmates) versus 0/32 for the D51-style random KQ/KR control. The
+  pre-registered screen is GO for a larger pilot. This is data-quality
+  evidence: no promotion occurred, the arena was uninformative, and the
+  control differs in side-to-move distribution. See
+  `docs/evidence/phase4/nearmate/pilot/REPORT.md`.
 - **Value-head diagnostics (partial):**
   - The value head is *calibrated* to its data and learns and unlearns
     within about 50 updates.

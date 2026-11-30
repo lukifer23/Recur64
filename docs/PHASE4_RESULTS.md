@@ -2378,3 +2378,54 @@ signal. The next step is a bounded, pre-registered reverse-curriculum pilot
 (meaningful dose, argmax from ply 0, matched control) and needs an owner
 decision. Report and machine-readable evidence:
 `docs/evidence/phase4/nearmate/`.
+
+## Near-mate reverse-curriculum pilot (2026-11-29; data quality, pre-registered)
+
+**Identity:** separate from D51 and from the feasibility experiment. A new
+optional configured start-FEN set (`start_fens_v1`) feeds self-play; no
+existing default changes. Treatment = 100% of games from the 48 verified
+near-mate train FENs. Control = 100% from the D51 `endgame_curriculum_v1`
+random KQ/KR generator. Both use the same frozen Micro step-0 reference
+(`7556657b...`), seed `20261129`, 16 sims/move, argmax from ply 0, no root
+noise, solver off, 64-ply cap, 2 cycles x 16 games, and a 16-update/cycle cap.
+
+**Result (MEASURED).**
+
+| metric | treatment (verified near-mate) | control (D51 random KQ/KR) |
+|---|---:|---:|
+| games | 32 | 32 |
+| decisive | **11** | **0** |
+| stronger-side wins | **11** | **0** |
+| draws | 21 | 32 |
+| checkmates | 11 | 0 |
+| insufficient material | 9 | 5 |
+| threefold repetition | 12 | 29 |
+| decisive / conversion share | **0.34375** | **0.00000** |
+| mean plies | 7.69 | 17.16 |
+| positions | 246 | 549 |
+| updates | 31 | 32 |
+| inference errors | 0 | 0 |
+| replay audit | clean | clean |
+
+**Pre-registered rule: GO for a larger pilot.** Both the decisive share and
+the stronger-side conversion share are +0.34375 absolute over the control
+(required +0.20), with clean audits and zero inference errors. This is a
+screening result on 32 games per arm, not a strength claim.
+
+**Caveats (MEASURED/INFERRED).**
+
+- The treatment always has the strong side to move; the D51 control includes
+  both sides to move. The near-mate filter and the first-move advantage are
+  confounded. A strong-side-to-move random control is the next requirement.
+- The control's longer games generated 549 positions against a fixed
+  16-update/cycle cap, so reuse was 0.90-0.97 and it was flagged `unhealthy`
+  for promotion (`max_updates safety cap`), not for an audit or inference
+  failure. The treatment used 1.95-2.09 reuse.
+- No promotion occurred in either arm; the Micro arena was uninformative.
+  Self-play still used the frozen reference, so the result is a property of
+  the start data plus fixed reference, not evidence of training improvement.
+- Every draw in both arms was a failed conversion; the treatment still lost
+  the piece in 9 games and repeated in 12.
+- Micro 16-sim CPU is not comparable to the F10 64-sim Windows evidence.
+
+Report and evidence: `docs/evidence/phase4/nearmate/pilot/`.

@@ -1,0 +1,45 @@
+{
+  "cycles": {},
+  "decisive_advantage": 5,
+  "games_per_cycle": 16,
+  "other_start_cycles": {
+    "0": {
+      "decisive_games": 5,
+      "draws": 11,
+      "draws_by_termination": {
+        "insufficient_material": 5,
+        "threefold_repetition": 6
+      },
+      "failed_conversions": 11,
+      "failed_conversions_by_termination": {
+        "insufficient_material": 5,
+        "threefold_repetition": 6
+      },
+      "games": 16,
+      "mean_decisive_plies": 1.0,
+      "mean_draw_plies": 11.454545454545455,
+      "mean_final_material_draws": 3.8181818181818183,
+      "mean_peak_advantage_draws": 6.454545454545454
+    },
+    "1": {
+      "decisive_games": 6,
+      "draws": 10,
+      "draws_by_termination": {
+        "insufficient_material": 4,
+        "threefold_repetition": 6
+      },
+      "failed_conversions": 10,
+      "failed_conversions_by_termination": {
+        "insufficient_material": 4,
+        "threefold_repetition": 6
+      },
+      "games": 16,
+      "mean_decisive_plies": 1.3333333333333333,
+      "mean_draw_plies": 10.7,
+      "mean_final_material_draws": 3.4,
+      "mean_peak_advantage_draws": 6.6
+    }
+  },
+  "replay": "runs/nearmate-pilot-treat/replay",
+  "window": 100
+}
