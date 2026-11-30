@@ -223,7 +223,8 @@ The workloads are **not comparable**:
 - D51 used the F10 model (9,805,672 parameters under head v2) at 64
   simulations/move on a Windows RTX 2000 Ada (16 GiB, compute 8.9) with the
   main-workstation schedule. This experiment used a Micro smoke checkpoint
-  (1,351,840 parameters) at 16 simulations/move on a 4 GiB RTX 2050 / CPU.
+  (1,351,840 parameters) at 16 simulations/move on CPU; the separate CUDA
+  smoke used the Micro graph on a 4 GiB RTX 2050.
 - D51's target probes measured conversion from random won-material starts
   (1-2 of 64 for KQ/KR) and its stage 2 pilot was a 6-cycle training run.
   This experiment does not train, and its baseline is an instrumentation check
@@ -254,6 +255,15 @@ The workloads are **not comparable**:
   throughput benchmark.
 - The host is a different machine class from the Windows Phase 4 workstation;
   timings and GPU numbers are not comparable.
+
+## Verdict
+
+**Data-quality feasibility: GO for this experiment.** Both families reached
+32/32 exactly verified positions within the attempt/time budget, with a usable
+depth spread (1/3/5/7 plies) and symmetry-safe deterministic 24/8 splits.
+Independent audits re-checked every mate bound and every canonical key. The
+training/conversion question is **not tested**; the Micro baseline is
+instrumentation only and cannot support a strength claim.
 
 ## Next recommended experiment
 

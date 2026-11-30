@@ -470,8 +470,9 @@ A separate data-quality experiment, `nearmate_feasibility_v1`; D51 and all
 scientific defaults are unchanged. Full report:
 `docs/evidence/phase4/nearmate/REPORT.md`.
 
-- **MEASURED:** 64 exactly verified positions (32 KQvK, 32 KRvK; 48 train /
-  16 held-out), strong side to move, forced mate within 7 plies.
+- **Data-quality feasibility: GO for this experiment.** 64 exactly verified
+  positions (32 KQvK, 32 KRvK; 48 train / 16 held-out), strong side to move,
+  forced mate within 7 plies.
   - 101 attempts; 1.11 s of family generation, 9.02 s process wall including
     the optional 200-per-family uniform probe; 8.8 MiB peak RSS.
   - depth distribution: 1 ply 18, 3 plies 20, 5 plies 10, 7 plies 16.
